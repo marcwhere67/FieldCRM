@@ -138,9 +138,13 @@ describe('RLS tenant isolation (local PGlite)', () => {
 
     // Act as User A for every subsequent isolation query.
     await db.exec(`select set_config('app.current_user_id', '${authA}', false);`)
-  }, 30_000) // PGlite boot + full schema/policy load + 21-table seed can exceed
-             // vitest's 10s default hook timeout when other suites are running
-             // in parallel and competing for CPU — this is slow, not hung.
+  }, 120_000) // PGlite boot + full schema/policy load + 21-table seed can exceed
+              // vitest's 10s default hook timeout when other suites are running
+              // in parallel and competing for CPU — this is slow, not hung.
+              // Measured at ~30s standalone on an M-series Mac, so the previous
+              // 30s budget sat exactly on the boundary and failed the whole RLS
+              // gate under full-suite load. Generous on purpose: this number
+              // only decides how long we wait before calling it hung.
 
   afterAll(async () => {
     await db?.close()

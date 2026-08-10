@@ -7,6 +7,23 @@ export function formatCurrency(amount: number, currency = 'AUD'): string {
   }).format(amount)
 }
 
+/**
+ * Money shown to the cent. `formatCurrency` deliberately rounds to whole
+ * dollars for headline figures, which is wrong when the number is confirming
+ * an exact amount back to the user — $145.50 rendering as "$146" reads as a
+ * different price. Use this wherever the figure IS the amount being committed
+ * to (entry confirmations, running totals), and formatCurrency for display
+ * summaries.
+ */
+export function formatCurrencyExact(amount: number, currency = 'AUD'): string {
+  return new Intl.NumberFormat('en-AU', {
+    style: 'currency',
+    currency,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(amount)
+}
+
 // Strip the legacy year segment from a document number for display, e.g.
 // "Q-2026-0001" -> "Q-0001", "INV-2026-031" -> "INV-031". New-format numbers
 // like "Q-0128" (no year) pass through unchanged. Cosmetic only — the stored

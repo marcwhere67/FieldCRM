@@ -5,9 +5,11 @@ import { useRouter } from 'next/navigation'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { MessageSquare, FileText, Briefcase, StickyNote, ChevronLeft, Phone, Mail } from 'lucide-react'
+import { MessageSquare, FileText, Briefcase, StickyNote, ChevronLeft, Phone, Mail, Pencil, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { formatCurrency } from '@/lib/format'
+import { EditContactModal } from './edit-contact-modal'
+import { LogCleanModal } from '@/components/jobs/log-clean-modal'
 
 const STATUS_BADGE: Record<string, { bg: string; color: string; border: string }> = {
   lead:     { bg: 'rgba(37,99,235,0.07)',   color: '#2563eb', border: 'rgba(37,99,235,0.18)' },
@@ -39,6 +41,17 @@ interface Props {
     lifetime_value: number
     pipeline_stages: { id: string; name: string; color: string } | null
     users: { id: string; full_name: string } | null
+    // Editable-only fields — present because the page selects `*`; used to
+    // prefill the edit modal.
+    address_line1: string | null
+    suburb: string | null
+    state: string | null
+    postcode: string | null
+    source: string | null
+    notes: string | null
+    // Flat per-clean price for ad-hoc turnover work; null until the first
+    // clean is logged. Prefills the Log Clean modal.
+    turnover_rate: number | null
   }
   pipelineStages: { id: string; name: string; color: string }[]
   teamMembers: { id: string; full_name: string }[]
@@ -49,6 +62,8 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
   const supabase = createClient()
   const [stageId, setStageId] = useState(contact.pipeline_stage_id ?? '')
   const [assignedTo, setAssignedTo] = useState(contact.assigned_to ?? '')
+  const [showEdit, setShowEdit] = useState(false)
+  const [showLogClean, setShowLogClean] = useState(false)
 
   const initials = `${contact.first_name[0]}${contact.last_name[0]}`.toUpperCase()
   const name = `${contact.first_name} ${contact.last_name}`
@@ -164,7 +179,9 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
             { label: 'Send message', icon: MessageSquare, primary: true,  onClick: () => router.push(`/inbox?contact_id=${contact.id}`) },
             { label: 'New quote',    icon: FileText,      primary: false, onClick: () => router.push(`/quotes/new?contact_id=${contact.id}`) },
             { label: 'Book job',     icon: Briefcase,     primary: false, onClick: () => router.push(`/jobs/new?contact_id=${contact.id}`) },
+            { label: 'Log clean',    icon: Sparkles,      primary: false, onClick: () => setShowLogClean(true) },
             { label: 'Add note',     icon: StickyNote,    primary: false, onClick: () => router.push(`/contacts/${contact.id}?tab=notes`) },
+            { label: 'Edit',         icon: Pencil,        primary: false, onClick: () => setShowEdit(true) },
           ].map(({ label, icon: Icon, primary, onClick }) => (
             <button
               key={label}
@@ -180,6 +197,25 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
           ))}
         </div>
       </div>
+
+      {showLogClean && (
+        <LogCleanModal
+          contactId={contact.id}
+          contactName={`${contact.first_name} ${contact.last_name}`.trim()}
+          contactEmail={contact.email}
+          defaultRate={contact.turnover_rate}
+          onClose={() => setShowLogClean(false)}
+        />
+      )}
+
+      {showEdit && (
+        <EditContactModal
+          contact={contact}
+          pipelineStages={pipelineStages}
+          teamMembers={teamMembers}
+          onClose={() => setShowEdit(false)}
+        />
+      )}
     </div>
   )
 }

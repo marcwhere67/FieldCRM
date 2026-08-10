@@ -95,14 +95,14 @@ export async function POST(req: Request) {
   if (body?.preview) {
     return NextResponse.json({
       to: contactEmail,
-      subject: defaultBatchSubject(firstName, shell.orgName),
+      subject: defaultBatchSubject(shell.orgName),
       message: defaultBatchMessage(firstName, shell.orgName),
       quotes: quoteSummaries,
     })
   }
 
   const subject = typeof body?.subject === 'string' && body.subject.trim()
-    ? body.subject.trim() : defaultBatchSubject(firstName, shell.orgName)
+    ? body.subject.trim() : defaultBatchSubject(shell.orgName)
   const message = typeof body?.message === 'string' && body.message.trim()
     ? body.message.trim() : defaultBatchMessage(firstName, shell.orgName)
 

@@ -58,7 +58,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('id, invoice_number, org_id, contact_id, total, deposit_credit, contacts!invoices_contact_id_fkey(first_name, last_name, email), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
+    .select('id, invoice_number, org_id, contact_id, total, deposit_credit, contacts!invoices_contact_id_fkey(first_name, last_name, email, phone, address_line1, suburb, state, postcode), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
     .eq('id', id)
     .eq('org_id', profile.org_id)
     .single()

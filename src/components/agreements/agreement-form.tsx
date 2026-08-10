@@ -8,6 +8,7 @@ import Link from 'next/link'
 import { formatCurrency, formatDate, melbourneDateOnly } from '@/lib/format'
 import { computeTotals, lineSubtotal } from '@/lib/money'
 import { occurrencesBetween, type Frequency } from '@/lib/recurring'
+import { ContactPicker } from '@/components/contacts/contact-picker'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB', fg: '#1C2A35',
@@ -117,12 +118,7 @@ export function AgreementForm({ contacts, properties, team, initialContactId, ex
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
           <span style={label}>Customer *</span>
-          <select value={contactId} onChange={e => { setContactId(e.target.value); setPropertyId('') }} style={inp}>
-            <option value="">Choose a customer…</option>
-            {contacts.map(c => (
-              <option key={c.id} value={c.id}>{c.first_name} {c.last_name}{c.company_name ? ` · ${c.company_name}` : ''}</option>
-            ))}
-          </select>
+          <ContactPicker contacts={contacts} value={contactId} onChange={id => { setContactId(id); setPropertyId('') }} placeholder="Choose a customer…" />
         </div>
         <div>
           <span style={label}>Property</span>

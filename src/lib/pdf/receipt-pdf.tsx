@@ -38,6 +38,7 @@ const styles = StyleSheet.create({
   section: { marginBottom: 24 },
   label: { fontSize: 8, fontFamily: 'Helvetica-Bold', color: NAVY, textTransform: 'uppercase', letterSpacing: 1, marginBottom: 4 },
   strong: { fontSize: 11, color: '#1e293b' },
+  contactDetails: { fontSize: 9, color: '#64748b', lineHeight: 1.6, marginTop: 2 },
   paidBanner: { backgroundColor: '#dcfce7', borderRadius: 4, padding: 14, marginBottom: 24, marginTop: 8 },
   paidText: { color: '#166534', fontSize: 12, fontFamily: 'Helvetica-Bold', textAlign: 'center' },
   row: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#e2e8f0' },
@@ -64,7 +65,16 @@ interface Props {
   payment: { receipt_number: string; amount: number; method: string; recorded_at: string | null; reference: string | null }
   invoice: { invoice_number: string; total: number }
   org: { name: string; abn: string | null; phone: string | null; email: string | null; address: string | null }
-  contact: { first_name: string; last_name: string } | null
+  contact: {
+    first_name: string
+    last_name: string
+    email?: string | null
+    phone?: string | null
+    address_line1?: string | null
+    suburb?: string | null
+    state?: string | null
+    postcode?: string | null
+  } | null
   balanceRemaining: number
   serviceDate?: string | null
 }
@@ -90,7 +100,17 @@ export function ReceiptPDF({ payment, invoice, org, contact, balanceRemaining, s
         <View style={styles.partiesRow}>
           <View>
             <Text style={styles.label}>Received from</Text>
-            <Text style={styles.strong}>{contact ? `${contact.first_name} ${contact.last_name}` : '—'}</Text>
+            <Text style={styles.strong}>{contact ? `${contact.first_name} ${contact.last_name}`.trim() : '—'}</Text>
+            {contact ? (
+              <Text style={styles.contactDetails}>
+                {[
+                  contact.address_line1 || '',
+                  contact.suburb ? `${contact.suburb}${contact.state ? ` ${contact.state}` : ''}${contact.postcode ? ` ${contact.postcode}` : ''}` : '',
+                  contact.phone || '',
+                  contact.email || '',
+                ].filter(Boolean).join('\n')}
+              </Text>
+            ) : null}
           </View>
           <View style={styles.metaBlock}>
             <Text style={styles.docLabel}>Receipt</Text>

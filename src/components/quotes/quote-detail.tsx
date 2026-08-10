@@ -8,8 +8,9 @@ import { QuoteBuilder } from '@/components/quotes/quote-builder'
 import { formatCurrency, formatDate, melbourneDateOnly } from '@/lib/format'
 import { melbourneToUtcISO } from '@/lib/recurring'
 import { toast } from 'sonner'
-import { ArrowLeft, Send, CheckCircle, Copy, Trash2, Edit2, ExternalLink, MoreHorizontal, Download, Pencil } from 'lucide-react'
+import { ArrowLeft, Send, CheckCircle, Copy, Trash2, Edit2, ExternalLink, MoreHorizontal, Pencil } from 'lucide-react'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
+import { ShareDocButton } from '@/components/ui/share-doc-button'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger
@@ -222,11 +223,12 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
               <CheckCircle className="w-3.5 h-3.5" />Convert to job
             </button>
           )}
-          <a href={`/api/quotes/${quote.id}/pdf`} download
-            style={{ border: `1px solid ${C.border}`, color: '#4A5A65', backgroundColor: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em', textDecoration: 'none' }}
-            className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity">
-            <Download className="w-3.5 h-3.5" />PDF
-          </a>
+          <ShareDocButton
+            pdfUrl={`/api/quotes/${quote.id}/pdf`}
+            filename={quote.quote_number}
+            shareTitle={`Quote ${quote.quote_number}`}
+            shareText={`Quote ${quote.quote_number}`}
+          />
           <button onClick={copyApprovalLink}
             style={{ border: `1px solid ${C.border}`, color: '#4A5A65', backgroundColor: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em' }}
             className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity">
@@ -429,6 +431,9 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
           sending={isPending}
           onSend={(subject, message) => sendQuote({ subject, message })}
           onClose={() => setEmailDraft(null)}
+          previewUrl={`/api/quotes/${quote.id}/preview`}
+          pdfUrl={`/api/quotes/${quote.id}/pdf`}
+          documentLabel="quote"
         />
       )}
     </div>

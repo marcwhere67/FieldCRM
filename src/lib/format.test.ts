@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { formatCurrency, melbourneDateOnly, formatTime, formatDate, toMelbourne } from './format'
+import { formatCurrency, formatCurrencyExact, melbourneDateOnly, formatTime, formatDate, toMelbourne } from './format'
 
 describe('formatCurrency', () => {
   it('formats AUD as whole dollars', () => {
@@ -50,5 +50,26 @@ describe('formatTime / formatDate are deterministic (hydration-safe)', () => {
   it('null-ish dates render an em dash', () => {
     expect(formatDate(null)).toBe('—')
     expect(formatTime(undefined)).toBe('—')
+  })
+})
+
+describe('formatCurrencyExact', () => {
+  it('keeps cents that formatCurrency would round away', () => {
+    // $145.50 rendering as "$146" reads as a different price when the figure
+    // is confirming the exact amount being invoiced.
+    expect(formatCurrency(145.5)).toBe('$146')
+    expect(formatCurrencyExact(145.5)).toBe('$145.50')
+  })
+
+  it('pads whole dollars to two places', () => {
+    expect(formatCurrencyExact(120)).toBe('$120.00')
+  })
+
+  it('formats thousands with a separator', () => {
+    expect(formatCurrencyExact(1234.5)).toBe('$1,234.50')
+  })
+
+  it('handles zero', () => {
+    expect(formatCurrencyExact(0)).toBe('$0.00')
   })
 })

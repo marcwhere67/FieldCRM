@@ -11,6 +11,7 @@ import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-
 import Link from 'next/link'
 import { AiQuoteAssist } from '@/components/ai/ai-quote-assist'
 import { RoomPickerModal } from './room-picker-modal'
+import { ContactPicker } from '@/components/contacts/contact-picker'
 
 interface LineItem { service_id?: string; description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
 interface CatalogueItem { id: string; name: string; description: string | null; unit_price: number; unit: string; tax_rate?: number; type?: 'service' | 'product'; category?: string | null }
@@ -216,12 +217,7 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
           <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 20 }}>
             <p style={{ color: C.navy, fontSize: 12, fontWeight: 500, marginBottom: 12 }}>Client</p>
             <label style={labelSt}>Select client</label>
-            <select value={contactId} onChange={e => setContactId(e.target.value)} style={inp}>
-              <option value="">Search and select a client…</option>
-              {contacts.map(c => (
-                <option key={c.id} value={c.id}>{c.first_name} {c.last_name}{c.email ? ` — ${c.email}` : ''}</option>
-              ))}
-            </select>
+            <ContactPicker contacts={contacts} value={contactId} onChange={setContactId} />
           </div>
 
           {/* Line items */}

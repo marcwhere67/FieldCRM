@@ -15,10 +15,13 @@ const SOURCE = 'api/jobs/[jobId]/complete-and-invoice'
 
 interface LineItem { description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
 
-// Auto-invoices a completed job that's on a Service Agreement (a "regular"
-// client) and emails it immediately — no manual Create Invoice / Send click.
-// Only applies to jobs with service_agreement_id set; one-off/quoted jobs are
-// unaffected and still go through the manual flow in /api/jobs/[jobId]/invoice.
+// Auto-invoices a completed job and emails it immediately — no manual Create
+// Invoice / Send click. Applies to two kinds of job:
+//   - service_agreement_id set — a "regular" client on a fixed cadence
+//   - auto_invoice true        — an ad-hoc turnover clean logged via
+//                                /api/jobs/log-clean (Airbnb, no cadence)
+// Everything else (one-off/quoted jobs) is unaffected and still goes through
+// the manual flow in /api/jobs/[jobId]/invoice.
 export async function POST(_req: Request, { params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params
   const supabase = await createClient()
@@ -32,12 +35,12 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
   const admin = createServiceClient()
   const { data: job } = await admin
     .from('jobs')
-    .select('id, org_id, contact_id, quote_id, title, invoice_id, service_agreement_id, materials_used, line_items')
+    .select('id, org_id, contact_id, quote_id, title, invoice_id, service_agreement_id, auto_invoice, materials_used, line_items')
     .eq('id', jobId)
     .eq('org_id', profile.org_id)
     .single()
   if (!job) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
-  if (!job.service_agreement_id) return NextResponse.json({ skipped: 'Not a recurring/agreement job' })
+  if (!job.service_agreement_id && !job.auto_invoice) return NextResponse.json({ skipped: 'Not an auto-invoicing job' })
   if (job.invoice_id) return NextResponse.json({ skipped: 'Job already invoiced', id: job.invoice_id })
 
   let lineItems: LineItem[] = []
@@ -134,7 +137,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
     )
 
     const firstName = contact.first_name?.trim() as string | undefined
-    const subject = defaultInvoiceSubject(firstName, shell.orgName, invoice.invoice_number)
+    const subject = defaultInvoiceSubject(shell.orgName, invoice.invoice_number)
     const message = defaultInvoiceMessage(firstName, shell.orgName)
     const { html, text } = buildInvoiceEmail({ message, shell, balanceDue, dueText, bankHtml, bankText })
     const fromHeader = shell.orgName ? `"${shell.orgName.replace(/"/g, '')}" <${org.email}>` : org.email

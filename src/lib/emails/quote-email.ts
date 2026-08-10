@@ -11,10 +11,8 @@ export type { EmailShell }
 
 // ---------------- Single quote ----------------
 
-export function defaultQuoteSubject(firstName: string | undefined, orgName: string, quoteNumber: string): string {
-  return firstName
-    ? `${firstName}, your quote from ${orgName} (${quoteNumber})`
-    : `Your quote from ${orgName} (${quoteNumber})`
+export function defaultQuoteSubject(orgName: string): string {
+  return `Your quote from ${orgName}`
 }
 
 export function defaultQuoteMessage(firstName: string | undefined, orgName: string): string {
@@ -35,8 +33,8 @@ export function buildQuoteEmail(opts: { message: string; shell: EmailShell; tota
 
 // ---------------- Multi-quote batch ----------------
 
-export function defaultBatchSubject(firstName: string | undefined, orgName: string): string {
-  return firstName ? `${firstName}, your cleaning quotes from ${orgName}` : `Your cleaning quotes from ${orgName}`
+export function defaultBatchSubject(orgName: string): string {
+  return `Your cleaning quotes from ${orgName}`
 }
 
 export function defaultBatchMessage(firstName: string | undefined, orgName: string): string {

@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 import { X, Plus, Trash2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
 import { computeTotals, lineSubtotal, type MoneyLine } from '@/lib/money'
+import { ContactPicker } from '@/components/contacts/contact-picker'
 
 interface InvoiceLine extends MoneyLine { description: string }
 
@@ -78,12 +79,7 @@ export function NewInvoiceModal({ contacts, onClose }: Props) {
 
           <div>
             <label style={labelSt}>Client</label>
-            <select value={contactId} onChange={e => setContactId(e.target.value)} style={inp}>
-              <option value="">Search and select a client…</option>
-              {contacts.map(c => (
-                <option key={c.id} value={c.id}>{c.first_name} {c.last_name}{c.email ? ` — ${c.email}` : ''}</option>
-              ))}
-            </select>
+            <ContactPicker contacts={contacts} value={contactId} onChange={setContactId} />
           </div>
 
           <div className="space-y-2">

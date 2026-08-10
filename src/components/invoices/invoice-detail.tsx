@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { ArrowLeft, Send, CheckCircle, Trash2, MoreHorizontal, AlertCircle, FileText, Download, Pencil } from 'lucide-react'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
 import { EditInvoiceModal } from '@/components/invoices/edit-invoice-modal'
+import { ShareDocButton } from '@/components/ui/share-doc-button'
 import { defaultReceiptMessage } from '@/lib/emails/invoice-email'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -231,11 +232,12 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
               <CheckCircle className="w-3.5 h-3.5" />Record payment
             </button>
           )}
-          <a href={`/api/invoices/${invoice.id}/pdf`} download
-            style={{ border: `1px solid ${C.border}`, color: '#4A5A65', backgroundColor: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em', textDecoration: 'none' }}
-            className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity">
-            <Download className="w-3.5 h-3.5" />PDF
-          </a>
+          <ShareDocButton
+            pdfUrl={`/api/invoices/${invoice.id}/pdf`}
+            filename={invoice.invoice_number ?? 'Invoice'}
+            shareTitle={`Invoice ${invoice.invoice_number ?? ''}`.trim()}
+            shareText={`Invoice ${invoice.invoice_number ?? ''}`.trim()}
+          />
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -507,6 +509,9 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
           sending={isPending}
           onSend={(subject, message) => markSent({ subject, message })}
           onClose={() => setEmailDraft(null)}
+          previewUrl={`/api/invoices/${invoice.id}/preview`}
+          pdfUrl={`/api/invoices/${invoice.id}/pdf`}
+          documentLabel="invoice"
         />
       )}
 

@@ -16,6 +16,7 @@ const patchSchema = z.object({
   stageId: zUuid,
   name: zRequiredText(100).optional(),
   color: zHexColor.optional(),
+  position: z.number().int().min(0).max(1000).optional(),
 })
 
 const deleteSchema = z.object({ stageId: zUuid })
@@ -46,11 +47,11 @@ export async function PATCH(req: Request) {
 
   const parsed = await parseBody(req, patchSchema)
   if (!parsed.ok) return parsed.response
-  const { stageId, name, color } = parsed.data
+  const { stageId, name, color, position } = parsed.data
 
   const { data: stage, error } = await supabase
     .from('pipeline_stages')
-    .update({ name, color })
+    .update({ name, color, position })
     .eq('id', stageId)
     .eq('org_id', profile.org_id)
     .select('id, name, position, color')

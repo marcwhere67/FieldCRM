@@ -41,7 +41,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const { data: payment } = await supabase
     .from('payments')
-    .select('id, org_id, invoice_id, receipt_number, amount, method, recorded_at, reference, contacts!payments_contact_id_fkey(first_name, last_name, email)')
+    .select('id, org_id, invoice_id, receipt_number, amount, method, recorded_at, reference, contacts!payments_contact_id_fkey(first_name, last_name, email, phone, address_line1, suburb, state, postcode)')
     .eq('id', id)
     .eq('org_id', profile.org_id)
     .single()

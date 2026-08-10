@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { ArrowLeft } from 'lucide-react'
 import Link from 'next/link'
+import { ContactPicker } from '@/components/contacts/contact-picker'
 
 interface Contact { id: string; first_name: string; last_name: string | null; email: string | null; phone: string | null }
 interface Property { id: string; address_line1: string; suburb: string; state: string; contact_id: string }
@@ -141,10 +142,7 @@ export function NewJobForm({ orgId, contacts, teamMembers, initialContactId, ini
           <Section title="Contact & Property">
             <div>
               <span style={labelSt}>Contact *</span>
-              <select value={form.contact_id} onChange={e => { set('contact_id', e.target.value); set('property_id', '') }} required style={inp}>
-                <option value="">Select a contact</option>
-                {contacts.map(c => <option key={c.id} value={c.id}>{c.first_name} {c.last_name ?? ''}</option>)}
-              </select>
+              <ContactPicker contacts={contacts} value={form.contact_id} onChange={id => { set('contact_id', id); set('property_id', '') }} placeholder="Select a contact" />
             </div>
             <div>
               <span style={labelSt}>Property</span>
