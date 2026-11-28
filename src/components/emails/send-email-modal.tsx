@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, Mail, AlertTriangle } from 'lucide-react'
 
 const C = {
-  navy: '#2C3E50', sage: '#76A58F', fg: '#1C2A35', muted: '#8A9BA6',
+  navy: '#2C3E50', sage: '#76A58F', fg: '#1C2A35', muted: '#74808B',
   border: 'rgba(44,62,80,0.09)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -31,7 +31,7 @@ export function SendEmailModal({
 }: {
   draft: EmailDraft
   sending: boolean
-  onSend: (subject: string, message: string) => void
+  onSend: (subject: string, message: string, cc: string) => void
   onClose: () => void
   previewUrl?: string
   pdfUrl?: string
@@ -40,6 +40,7 @@ export function SendEmailModal({
 }) {
   const [subject, setSubject] = useState(draft.subject)
   const [message, setMessage] = useState(draft.message)
+  const [cc, setCc] = useState('')
   const [tab, setTab] = useState<'email' | 'pdf'>('email')
 
   const [emailHtml, setEmailHtml] = useState<string | null>(null)
@@ -150,6 +151,11 @@ export function SendEmailModal({
           <input value={subject} onChange={e => setSubject(e.target.value)} style={inp} />
         </div>
 
+        <div style={{ marginBottom: 12 }}>
+          <span style={label}>CC <span style={{ textTransform: 'none', letterSpacing: 0 }}>(optional)</span></span>
+          <input value={cc} onChange={e => setCc(e.target.value)} placeholder="name@example.com, second@example.com" style={inp} />
+        </div>
+
         <div style={{ marginBottom: showPreview ? 16 : 8 }}>
           <span style={label}>Message</span>
           <textarea value={message} onChange={e => setMessage(e.target.value)} rows={showPreview ? 5 : 10}
@@ -220,7 +226,7 @@ export function SendEmailModal({
           <button onClick={onClose} disabled={sending}
             style={{ border: `1px solid ${C.border}`, color: C.muted, backgroundColor: '#fff', padding: '9px 18px', fontSize: 11, letterSpacing: '0.08em', cursor: 'pointer' }}
             className="uppercase hover:opacity-80 transition-opacity">Cancel</button>
-          <button onClick={() => onSend(subject, message)} disabled={sending || !subject.trim() || !message.trim() || blockingIssues.length > 0}
+          <button onClick={() => onSend(subject, message, cc)} disabled={sending || !subject.trim() || !message.trim() || blockingIssues.length > 0}
             style={{ backgroundColor: C.navy, color: '#fff', border: 'none', padding: '9px 20px', fontSize: 11, letterSpacing: '0.08em', cursor: sending ? 'default' : 'pointer', display: 'inline-flex', alignItems: 'center', gap: 8, opacity: sending ? 0.7 : 1 }}
             className="uppercase hover:opacity-90 transition-opacity">
             {sending && <Loader2 style={{ width: 13, height: 13 }} className="animate-spin" />}

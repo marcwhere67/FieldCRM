@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { buildRoomsDescription, defaultRoomSelection, hasRoomSelection, type RoomSelection } from './room-description'
+import { buildRoomsDescription, defaultRoomSelection, hasRoomSelection, hasExtraSelection, type RoomSelection } from './room-description'
 
 function sel(overrides: Partial<RoomSelection>): RoomSelection {
   return { ...defaultRoomSelection(), ...overrides }
@@ -24,9 +24,29 @@ describe('hasRoomSelection', () => {
   })
 })
 
+describe('hasExtraSelection', () => {
+  it('is false with no extras', () => {
+    expect(hasExtraSelection(defaultRoomSelection())).toBe(false)
+  })
+  it('is true for any ticked extra or linen beds', () => {
+    expect(hasExtraSelection(sel({ ovenClean: true }))).toBe(true)
+    expect(hasExtraSelection(sel({ linenBeds: 1 }))).toBe(true)
+  })
+})
+
 describe('buildRoomsDescription', () => {
   it('returns empty string for no selection', () => {
     expect(buildRoomsDescription(defaultRoomSelection())).toBe('')
+  })
+
+  it('appends ticked extras after the rooms with a "+" separator', () => {
+    expect(buildRoomsDescription(sel({ queenBeds: 2, ovenClean: true, linenBeds: 1 })))
+      .toBe('2 Bedrooms · + oven clean, linen service (1 bed)')
+  })
+
+  it('describes an extras-only line (no rooms)', () => {
+    expect(buildRoomsDescription(sel({ ovenClean: true, balcony: true })))
+      .toBe('+ oven clean, balcony')
   })
 
   it('singularises a count of one', () => {

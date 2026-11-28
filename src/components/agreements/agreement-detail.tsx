@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { toast } from 'sonner'
@@ -10,11 +11,11 @@ import { computeTotals, type MoneyLine } from '@/lib/money'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB', fg: '#1C2A35',
-  muted: '#8A9BA6', border: 'rgba(44,62,80,0.1)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
+  muted: '#74808B', border: 'rgba(44,62,80,0.1)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 const FREQ_LABEL: Record<string, string> = { weekly: 'Weekly', fortnightly: 'Fortnightly', four_weekly: 'Every 4 weeks', monthly: 'Monthly' }
 const STATUS_COLOR: Record<string, string> = {
-  draft: '#8A9BA6', scheduled: '#2563eb', in_progress: '#5d8c76', completed: '#5d8c76', cancelled: '#dc2626', invoiced: '#7c3aed', paid: '#5d8c76',
+  draft: '#74808B', scheduled: '#2563eb', in_progress: '#5d8c76', completed: '#5d8c76', cancelled: '#dc2626', invoiced: '#7c3aed', paid: '#5d8c76',
 }
 
 type One<T> = T | T[] | null
@@ -63,7 +64,7 @@ export function AgreementDetail({ agreement, jobs, isManager }: { agreement: Agr
     } catch (e) { toast.error(e instanceof Error ? e.message : 'Failed') } finally { setBusy(false) }
   }
   async function cancel() {
-    if (!confirm('Cancel this recurring service? Upcoming un-started visits will be removed. Completed/invoiced ones are kept.')) return
+    if (!(await confirmDialog({ message: 'Cancel this recurring service? Upcoming un-started visits will be removed. Completed/invoiced ones are kept.', danger: true, confirmText: 'Cancel service' }))) return
     setBusy(true)
     try { await call('DELETE'); toast.success('Recurring service cancelled'); router.push('/agreements'); router.refresh() }
     catch (e) { toast.error(e instanceof Error ? e.message : 'Failed'); setBusy(false) }

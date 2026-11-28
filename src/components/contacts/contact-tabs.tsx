@@ -90,7 +90,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
     })
   }
 
-  async function sendSelectedQuotes(override?: { subject: string; message: string }) {
+  async function sendSelectedQuotes(override?: { subject: string; message: string; cc?: string }) {
     if (selectedQuoteIds.size < 2) return
     setSendingQuotes(true)
     try {
@@ -140,7 +140,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
             onClick={() => setActiveTab(id)}
             style={activeTab === id
               ? { color: '#2C3E50', borderBottom: '2px solid #76A58F', backgroundColor: '#fff', padding: '12px 18px', fontSize: 11, letterSpacing: '0.1em' }
-              : { color: '#8A9BA6', borderBottom: '2px solid transparent', padding: '12px 18px', fontSize: 11, letterSpacing: '0.1em' }
+              : { color: '#74808B', borderBottom: '2px solid transparent', padding: '12px 18px', fontSize: 11, letterSpacing: '0.1em' }
             }
             className="flex items-center gap-2 whitespace-nowrap uppercase font-normal transition-colors hover:text-[#2C3E50]"
           >
@@ -155,7 +155,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
         {activeTab === 'overview' && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             <div className="space-y-4">
-              <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' }}>Contact Details</p>
+              <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' }}>Contact Details</p>
               <dl className="space-y-3">
                 {[
                   { icon: Mail,     label: 'Email',       value: contact.email },
@@ -166,9 +166,9 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
                   { icon: Activity, label: 'Created',     value: formatDate(contact.created_at) },
                 ].filter(r => r.value).map(({ icon: Icon, label, value }) => (
                   <div key={label} className="flex items-start gap-3" style={{ borderBottom: '1px solid rgba(44,62,80,0.06)', paddingBottom: 10 }}>
-                    <Icon className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: '#8A9BA6' }} />
+                    <Icon className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: '#74808B' }} />
                     <div>
-                      <dt style={{ color: '#8A9BA6', fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 1 }}>{label}</dt>
+                      <dt style={{ color: '#74808B', fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 1 }}>{label}</dt>
                       <dd style={{ color: '#1C2A35', fontSize: 13 }}>{value}</dd>
                     </div>
                   </div>
@@ -185,21 +185,21 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
                 const consented = contact.do_not_contact === false
                 return (prefs.length > 0 || contact.do_not_contact != null) && (
                   <div className="pt-4">
-                    <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 10 }}>Contact Preferences</p>
+                    <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 10 }}>Contact Preferences</p>
                     <dl className="space-y-3">
                       {prefs.map(({ label, value }) => (
                         <div key={label} className="flex items-start gap-3" style={{ borderBottom: '1px solid rgba(44,62,80,0.06)', paddingBottom: 10 }}>
-                          <Activity className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: '#8A9BA6' }} />
+                          <Activity className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: '#74808B' }} />
                           <div>
-                            <dt style={{ color: '#8A9BA6', fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 1 }}>{label}</dt>
+                            <dt style={{ color: '#74808B', fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 1 }}>{label}</dt>
                             <dd style={{ color: '#1C2A35', fontSize: 13 }}>{value as string}</dd>
                           </div>
                         </div>
                       ))}
                       <div className="flex items-start gap-3">
-                        <Activity className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: '#8A9BA6' }} />
+                        <Activity className="w-3.5 h-3.5 mt-0.5 shrink-0" style={{ color: '#74808B' }} />
                         <div>
-                          <dt style={{ color: '#8A9BA6', fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 1 }}>Marketing</dt>
+                          <dt style={{ color: '#74808B', fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 1 }}>Marketing</dt>
                           <dd style={{ color: consented ? '#3f6b57' : '#b45309', fontSize: 13 }}>{consented ? 'Opted in' : 'Do not contact'}</dd>
                         </div>
                       </div>
@@ -210,9 +210,9 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
             </div>
 
             <div className="space-y-4">
-              <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' }}>Service Locations</p>
+              <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' }}>Service Locations</p>
               {properties.length === 0
-                ? <p style={{ color: '#8A9BA6', fontSize: 13 }}>No properties added yet</p>
+                ? <p style={{ color: '#74808B', fontSize: 13 }}>No properties added yet</p>
                 : <div className="space-y-2">
                     {properties.map(p => (
                       <div key={p.id} style={{ border: '1px solid rgba(44,62,80,0.09)', padding: '10px 12px' }}>
@@ -220,7 +220,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
                           <MapPin className="w-3.5 h-3.5 shrink-0" style={{ color: '#76A58F' }} />
                           <span style={{ color: '#2C3E50', fontSize: 13, fontWeight: 500 }}>{p.label ?? 'Property'}</span>
                         </div>
-                        <p style={{ color: '#8A9BA6', fontSize: 12, paddingLeft: 20 }}>{p.address_line1}, {p.suburb} {p.state} {p.postcode}</p>
+                        <p style={{ color: '#74808B', fontSize: 12, paddingLeft: 20 }}>{p.address_line1}, {p.suburb} {p.state} {p.postcode}</p>
                         {p.access_notes && <p style={{ color: '#b45309', fontSize: 11, paddingLeft: 20, marginTop: 4 }}>🔑 {p.access_notes}</p>}
                       </div>
                     ))}
@@ -228,7 +228,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
               }
               {contact.notes && (
                 <div className="mt-4">
-                  <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Notes</p>
+                  <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Notes</p>
                   <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.6, backgroundColor: '#F5F0EB', padding: '12px 14px' }} className="whitespace-pre-wrap">{contact.notes}</p>
                 </div>
               )}
@@ -238,16 +238,16 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
 
         {activeTab === 'jobs' && (
           <div className="space-y-1">
-            <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Jobs ({jobs.length})</p>
+            <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Jobs ({jobs.length})</p>
             {jobs.length === 0
-              ? <p style={{ color: '#8A9BA6', fontSize: 13, padding: '2rem 0' }}>No jobs yet</p>
+              ? <p style={{ color: '#74808B', fontSize: 13, padding: '2rem 0' }}>No jobs yet</p>
               : jobs.map((job, i) => (
                   <a key={job.id} href={`/jobs/${job.id}`}
                     style={{ backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8', borderBottom: '1px solid rgba(44,62,80,0.06)', display: 'flex', alignItems: 'center', gap: '1rem', padding: '12px 12px', textDecoration: 'none' }}
                     className="group hover:bg-[#F0EDE8] transition-colors">
                     <div className="flex-1 min-w-0">
                       <p style={{ color: '#1C2A35', fontSize: 13, fontWeight: 500 }} className="truncate group-hover:text-[#2C3E50]">{job.title}</p>
-                      <p style={{ color: '#8A9BA6', fontSize: 11, marginTop: 1 }}>{job.job_number} · {job.scheduled_start ? formatDate(job.scheduled_start) : 'Unscheduled'}</p>
+                      <p style={{ color: '#74808B', fontSize: 11, marginTop: 1 }}>{job.job_number} · {job.scheduled_start ? formatDate(job.scheduled_start) : 'Unscheduled'}</p>
                     </div>
                     <StatusBadge status={job.status} />
                   </a>
@@ -259,7 +259,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
         {activeTab === 'quotes' && (
           <div className="space-y-1">
             <div className="flex items-center justify-between" style={{ marginBottom: 12 }}>
-              <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' }}>Quotes ({quotes.length})</p>
+              <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' }}>Quotes ({quotes.length})</p>
               {selectedQuoteIds.size > 0 && (
                 <div className="flex items-center gap-2">
                   {selectedQuoteIds.size >= 2 && (
@@ -298,7 +298,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
               )}
             </div>
             {quotes.length === 0
-              ? <p style={{ color: '#8A9BA6', fontSize: 13, padding: '2rem 0' }}>No quotes yet</p>
+              ? <p style={{ color: '#74808B', fontSize: 13, padding: '2rem 0' }}>No quotes yet</p>
               : quotes.map((q, i) => (
                   <div key={q.id}
                     style={{ backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8', borderBottom: '1px solid rgba(44,62,80,0.06)', display: 'flex', alignItems: 'center', gap: '1rem', padding: '12px 12px' }}
@@ -313,7 +313,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
                     <a href={`/quotes/${q.id}`} className="flex-1 min-w-0 flex items-center gap-4" style={{ textDecoration: 'none' }}>
                       <div className="flex-1">
                         <p style={{ color: '#1C2A35', fontSize: 13, fontWeight: 500 }}>{q.quote_number}</p>
-                        <p style={{ color: '#8A9BA6', fontSize: 11, marginTop: 1 }}>{formatDate(q.created_at)}</p>
+                        <p style={{ color: '#74808B', fontSize: 11, marginTop: 1 }}>{formatDate(q.created_at)}</p>
                       </div>
                       <span style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: 18 }}>{formatCurrency(q.total)}</span>
                       <StatusBadge status={q.status} />
@@ -326,16 +326,16 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
 
         {activeTab === 'invoices' && (
           <div className="space-y-1">
-            <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Invoices ({invoices.length})</p>
+            <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Invoices ({invoices.length})</p>
             {invoices.length === 0
-              ? <p style={{ color: '#8A9BA6', fontSize: 13, padding: '2rem 0' }}>No invoices yet</p>
+              ? <p style={{ color: '#74808B', fontSize: 13, padding: '2rem 0' }}>No invoices yet</p>
               : invoices.map((inv, i) => (
                   <a key={inv.id} href={`/invoices/${inv.id}`}
                     style={{ backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8', borderBottom: '1px solid rgba(44,62,80,0.06)', display: 'flex', alignItems: 'center', gap: '1rem', padding: '12px 12px', textDecoration: 'none' }}
                     className="group hover:bg-[#F0EDE8] transition-colors">
                     <div className="flex-1">
                       <p style={{ color: '#1C2A35', fontSize: 13, fontWeight: 500 }}>{inv.invoice_number}</p>
-                      <p style={{ color: '#8A9BA6', fontSize: 11, marginTop: 1 }}>Due {inv.due_date ? formatDate(inv.due_date) : '—'}</p>
+                      <p style={{ color: '#74808B', fontSize: 11, marginTop: 1 }}>Due {inv.due_date ? formatDate(inv.due_date) : '—'}</p>
                     </div>
                     <div className="text-right">
                       <span style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: 18 }}>{formatCurrency(inv.total)}</span>
@@ -352,9 +352,9 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
 
         {activeTab === 'conversations' && (
           <div className="space-y-1">
-            <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Conversations ({conversations.length})</p>
+            <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Conversations ({conversations.length})</p>
             {conversations.length === 0
-              ? <p style={{ color: '#8A9BA6', fontSize: 13, padding: '2rem 0' }}>No conversations yet</p>
+              ? <p style={{ color: '#74808B', fontSize: 13, padding: '2rem 0' }}>No conversations yet</p>
               : conversations.map((c, i) => (
                   <a key={c.id} href={`/inbox?conversation=${c.id}`}
                     style={{ backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8', borderBottom: '1px solid rgba(44,62,80,0.06)', display: 'flex', alignItems: 'center', gap: '1rem', padding: '12px 12px', textDecoration: 'none' }}
@@ -362,7 +362,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
                     <span className="text-lg">{CHANNEL_ICONS[c.channel] ?? '💬'}</span>
                     <div className="flex-1">
                       <p style={{ color: '#1C2A35', fontSize: 13, fontWeight: 500, textTransform: 'capitalize' }}>{c.channel.replace('_', ' ')}</p>
-                      <p style={{ color: '#8A9BA6', fontSize: 11, marginTop: 1 }}>{c.last_message_at ? formatDateTime(c.last_message_at) : 'No messages'}</p>
+                      <p style={{ color: '#74808B', fontSize: 11, marginTop: 1 }}>{c.last_message_at ? formatDateTime(c.last_message_at) : 'No messages'}</p>
                     </div>
                     {c.unread_count > 0 && (
                       <span style={{ backgroundColor: '#76A58F', color: '#fff', fontSize: 10, fontWeight: 600, width: 20, height: 20, borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{c.unread_count}</span>
@@ -380,10 +380,10 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
 
         {activeTab === 'notes' && (
           <div>
-            <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Notes</p>
+            <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Notes</p>
             {contact.notes
               ? <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.6, backgroundColor: '#F5F0EB', padding: '16px' }} className="whitespace-pre-wrap">{contact.notes}</p>
-              : <p style={{ color: '#8A9BA6', fontSize: 13, padding: '2rem 0' }}>No notes yet</p>
+              : <p style={{ color: '#74808B', fontSize: 13, padding: '2rem 0' }}>No notes yet</p>
             }
           </div>
         )}
@@ -393,7 +393,7 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
         <SendEmailModal
           draft={emailDraft}
           sending={sendingQuotes}
-          onSend={(subject, message) => sendSelectedQuotes({ subject, message })}
+          onSend={(subject, message, cc) => sendSelectedQuotes({ subject, message, cc })}
           onClose={() => setEmailDraft(null)}
         />
       )}

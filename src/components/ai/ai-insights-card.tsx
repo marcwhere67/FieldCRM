@@ -5,7 +5,7 @@ import { Sparkles, TrendingUp, AlertTriangle, Info, Loader2, RefreshCw } from 'l
 
 interface Insight { type: 'positive' | 'warning' | 'info'; title: string; body: string }
 
-const C = { navy: '#2C3E50', sage: '#76A58F', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)' }
+const C = { navy: '#2C3E50', sage: '#76A58F', muted: '#74808B', border: 'rgba(44,62,80,0.09)' }
 
 const ACCENT: Record<string, { color: string; border: string }> = {
   positive: { color: '#5d8c76', border: 'rgba(118,165,143,0.4)' },

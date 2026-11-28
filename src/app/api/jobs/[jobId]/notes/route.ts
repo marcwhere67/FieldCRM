@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getCacheHeaders } from '@/lib/cache'
 import { parseBody, jsonError, friendlyDbError } from '@/lib/http'
 import { zRequiredText } from '@/lib/validation/common'
+import { withIdempotency } from '@/lib/idempotency'
 
 const noteSchema = z.object({
   content: zRequiredText(5000),
@@ -27,21 +28,24 @@ export async function POST(req: Request, { params }: { params: Promise<{ jobId: 
   const { data: job } = await supabase.from('jobs').select('org_id').eq('id', jobId).single()
   if (!job || job.org_id !== profile.org_id) return NextResponse.json({ error: 'Not found' }, { status: 404 })
 
-  const { data: note, error } = await supabase
-    .from('job_notes')
-    .insert({
-      job_id: jobId,
-      org_id: profile.org_id,
-      note_type,
-      content,
-      created_by: profile.id, // app users.id — NOT the auth id (FK targets users)
-      created_by_name: profile.full_name,
-    })
-    .select()
-    .single()
+  // Offline notes replay with an Idempotency-Key so a resumed sync inserts once.
+  return withIdempotency(req, { supabase, orgId: profile.org_id, route: 'jobs/notes' }, async () => {
+    const { data: note, error } = await supabase
+      .from('job_notes')
+      .insert({
+        job_id: jobId,
+        org_id: profile.org_id,
+        note_type,
+        content,
+        created_by: profile.id, // app users.id — NOT the auth id (FK targets users)
+        created_by_name: profile.full_name,
+      })
+      .select()
+      .single()
 
-  if (error) return jsonError(friendlyDbError(error), 400)
-  return NextResponse.json(note)
+    if (error) return jsonError(friendlyDbError(error), 400)
+    return NextResponse.json(note)
+  })
 }
 
 export async function GET(req: Request, { params }: { params: Promise<{ jobId: string }> }) {

@@ -70,7 +70,7 @@ export default async function DashboardPage() {
       <div style={{ borderBottom: '1px solid rgba(44,62,80,0.1)' }} className="pb-6">
         <p style={{ color: '#76A58F', letterSpacing: '0.2em' }} className="text-[10px] uppercase mb-1">{greeting}</p>
         <h1 style={{ fontFamily: "var(--font-cormorant, 'Cormorant Garamond', Georgia, serif)", color: '#2C3E50' }} className="text-4xl font-light">{firstName}</h1>
-        <p style={{ color: '#8A9BA6' }} className="text-sm mt-1">
+        <p style={{ color: '#74808B' }} className="text-sm mt-1">
           {formatFullDate()}
         </p>
       </div>
@@ -140,7 +140,7 @@ export default async function DashboardPage() {
               >
                 <div className="flex-1 min-w-0">
                   <p style={{ color: '#1C2A35' }} className="text-sm truncate group-hover:text-[#2C3E50]">{job.title}</p>
-                  <p style={{ color: '#8A9BA6' }} className="text-xs">
+                  <p style={{ color: '#74808B' }} className="text-xs">
                     {job.scheduled_start ? formatTime(job.scheduled_start) : 'No time set'}
                   </p>
                 </div>
@@ -179,7 +179,7 @@ export default async function DashboardPage() {
                 >
                   <div className="flex-1 min-w-0">
                     <p style={{ color: '#1C2A35' }} className="text-sm font-medium">{inv.invoice_number ?? 'Draft'}</p>
-                    <p style={{ color: '#8A9BA6' }} className="text-xs">
+                    <p style={{ color: '#74808B' }} className="text-xs">
                       {contact ? `${contact.first_name} ${contact.last_name}` : 'Unknown'}
                     </p>
                   </div>
@@ -201,7 +201,7 @@ export default async function DashboardPage() {
 
       {/* Quick Actions */}
       <div>
-        <p style={{ color: '#8A9BA6', letterSpacing: '0.2em' }} className="text-[10px] uppercase mb-3">Quick Actions</p>
+        <p style={{ color: '#74808B', letterSpacing: '0.2em' }} className="text-[10px] uppercase mb-3">Quick Actions</p>
         <div className="flex flex-wrap gap-2">
           {[
             { label: 'New Job',     href: '/jobs/new',     primary: true },
@@ -234,11 +234,11 @@ function MetricCard({ icon, label, value, sub, accent }: { icon: React.ReactNode
       <CardContent className="p-5">
         <div style={{ borderTop: `2px solid ${accent}` }} className="pt-4">
           <div className="flex items-start justify-between mb-3">
-            <p style={{ color: '#8A9BA6', letterSpacing: '0.15em' }} className="text-[9px] uppercase">{label}</p>
+            <p style={{ color: '#74808B', letterSpacing: '0.15em' }} className="text-[9px] uppercase">{label}</p>
             <div style={{ color: accent }} className="opacity-70">{icon}</div>
           </div>
           <p style={{ fontFamily: "var(--font-cormorant, 'Cormorant Garamond', Georgia, serif)", color: '#2C3E50', lineHeight: 1 }} className="text-4xl font-light">{value}</p>
-          <p style={{ color: '#8A9BA6' }} className="text-xs mt-2">{sub}</p>
+          <p style={{ color: '#74808B' }} className="text-xs mt-2">{sub}</p>
         </div>
       </CardContent>
     </Card>
@@ -268,7 +268,7 @@ function StatusBadge({ info }: { info: { variant: string; label: string } }) {
 
 function EmptyRow({ icon, message }: { icon: React.ReactNode; message: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-10 gap-3" style={{ color: '#8A9BA6' }}>
+    <div className="flex flex-col items-center justify-center py-10 gap-3" style={{ color: '#74808B' }}>
       <div style={{ color: 'rgba(44,62,80,0.15)' }} className="w-10 h-10 flex items-center justify-center">
         {icon}
       </div>

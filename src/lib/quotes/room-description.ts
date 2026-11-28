@@ -13,12 +13,19 @@ export interface RoomSelection {
   kitchens: number
   laundries: number
   storeys: number
+  // Extras / add-ons — text only (pricing stays manual in the quote builder).
+  ovenClean: boolean
+  interiorFridge: boolean
+  balcony: boolean
+  vanityCupboards: boolean
+  linenBeds: number
 }
 
 export function defaultRoomSelection(): RoomSelection {
   return {
     queenBeds: 0, twinBeds: 0, fullBaths: 0, powderRooms: 0,
     livingRooms: 0, diningAreas: 0, offices: 0, kitchens: 0, laundries: 0, storeys: 1,
+    ovenClean: false, interiorFridge: false, balcony: false, vanityCupboards: false, linenBeds: 0,
   }
 }
 
@@ -28,6 +35,11 @@ export function hasRoomSelection(r: RoomSelection): boolean {
     r.queenBeds + r.twinBeds + r.fullBaths + r.powderRooms +
     r.livingRooms + r.diningAreas + r.offices + r.kitchens + r.laundries
   ) > 0
+}
+
+/** Any extra/add-on ticked (or linen beds set). Lets an extras-only line be added. */
+export function hasExtraSelection(r: RoomSelection): boolean {
+  return r.ovenClean || r.interiorFridge || r.balcony || r.vanityCupboards || r.linenBeds > 0
 }
 
 function plural(n: number, singular: string, pluralForm = `${singular}s`): string {
@@ -51,5 +63,17 @@ export function buildRoomsDescription(r: RoomSelection): string {
   if (r.offices > 0) parts.push(plural(r.offices, 'Office'))
   if (r.laundries > 0) parts.push(plural(r.laundries, 'Laundry', 'Laundries'))
   if (hasRoomSelection(r) && r.storeys > 1) parts.push(`${r.storeys}-storey property`)
-  return parts.join(', ')
+
+  const rooms = parts.join(', ')
+
+  const extras: string[] = []
+  if (r.ovenClean) extras.push('oven clean')
+  if (r.interiorFridge) extras.push('interior fridge')
+  if (r.balcony) extras.push('balcony')
+  if (r.vanityCupboards) extras.push('vanity cupboards')
+  if (r.linenBeds > 0) extras.push(`linen service (${r.linenBeds} bed)`)
+
+  return [rooms, extras.length ? `+ ${extras.join(', ')}` : '']
+    .filter(Boolean)
+    .join(' · ')
 }

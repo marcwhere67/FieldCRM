@@ -1,9 +1,10 @@
 'use client'
 
 import Link from 'next/link'
-import { Bell, Search } from 'lucide-react'
-import { Input } from '@/components/ui/input'
+import { Bell } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { OfflineIndicator } from '@/components/offline/offline-indicator'
+import { GlobalSearch } from '@/components/layout/global-search'
 
 interface TopbarProps {
   userName?: string
@@ -21,21 +22,11 @@ export function Topbar({ userName = 'User', userRole = 'admin' }: TopbarProps) {
       {/* Spacer pushes everything right */}
       <div className="flex-1" />
 
-      {/* Search */}
-      <div className="relative hidden md:block w-52">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3 h-3" style={{ color: 'rgba(255,255,255,0.25)' }} />
-        <Input
-          placeholder="Search…"
-          style={{
-            backgroundColor: 'rgba(255,255,255,0.06)',
-            border: '1px solid rgba(255,255,255,0.08)',
-            color: '#fff',
-            fontSize: '12px',
-            height: 32,
-          }}
-          className="pl-8 rounded-none placeholder:text-white/20 focus:border-[#76A58F] focus:ring-[#76A58F]/20"
-        />
-      </div>
+      {/* Global search */}
+      <GlobalSearch />
+
+      {/* Offline / sync status */}
+      <OfflineIndicator />
 
       {/* Notifications */}
       <button

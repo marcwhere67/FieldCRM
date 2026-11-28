@@ -67,5 +67,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
+  // sw.js + manifest.json are excluded so the PWA service worker and manifest
+  // are always served as public static assets (the SW must register regardless
+  // of auth state, else push notifications never arm).
+  matcher: ['/((?!api|_next/static|_next/image|favicon.ico|sw.js|manifest.json|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)'],
 }

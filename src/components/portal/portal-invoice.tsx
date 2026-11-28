@@ -14,7 +14,7 @@ interface Props { invoice: Invoice; orgName: string }
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -22,7 +22,7 @@ const STATUS: Record<string, { label: string; bg: string; color: string }> = {
   sent:    { label: 'Unpaid',   bg: 'rgba(37,99,235,0.07)',  color: '#2563eb' },
   paid:    { label: 'Paid',     bg: 'rgba(118,165,143,0.1)', color: '#5d8c76' },
   overdue: { label: 'Overdue',  bg: 'rgba(220,38,38,0.07)',  color: '#dc2626' },
-  void:    { label: 'Void',     bg: 'rgba(44,62,80,0.06)',   color: '#8A9BA6' },
+  void:    { label: 'Void',     bg: 'rgba(44,62,80,0.06)',   color: '#74808B' },
 }
 
 export function PortalInvoice({ invoice, orgName }: Props) {

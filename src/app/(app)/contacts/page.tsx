@@ -41,6 +41,22 @@ export default async function ContactsPage({
   // Cap the payload at the 500 most-recent to avoid an unbounded fetch.
   const { data: contacts, count } = await query.limit(500)
 
+  // Lifetime value = money actually received (paid + partial invoices),
+  // computed live per contact. The stored contacts.lifetime_value column is
+  // never maintained, so it always read $0 — this replaces it. amount_paid is 0
+  // on unpaid invoices, so summing it counts only received money.
+  const { data: paidRows } = await supabase
+    .from('invoices')
+    .select('contact_id, amount_paid')
+    .eq('org_id', profile!.org_id)
+
+  const ltvByContact = new Map<string, number>()
+  for (const row of paidRows ?? []) {
+    if (!row.contact_id) continue
+    ltvByContact.set(row.contact_id, (ltvByContact.get(row.contact_id) ?? 0) + Number(row.amount_paid ?? 0))
+  }
+  const contactsWithLtv = (contacts ?? []).map(c => ({ ...c, lifetime_value: ltvByContact.get(c.id) ?? 0 }))
+
   const { data: teamMembers } = await supabase
     .from('users')
     .select('id, full_name')
@@ -55,7 +71,7 @@ export default async function ContactsPage({
 
   return (
     <ContactsTable
-      contacts={contacts ?? []}
+      contacts={contactsWithLtv}
       teamMembers={teamMembers ?? []}
       campaigns={campaigns ?? []}
       userRole={profile!.role}

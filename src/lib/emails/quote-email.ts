@@ -24,7 +24,7 @@ export function buildQuoteEmail(opts: { message: string; shell: EmailShell; tota
   const totalFmt = formatCurrency(total)
   const cta = `${amountPanel('Quote Total', totalFmt)}
     ${ctaButton(approvalUrl, 'View & Approve Quote')}
-    <p style="margin:0 0 16px;font-size:12px;color:#8A9BA6;">Before accepting, please take a moment to review the quote details and our Terms &amp; Conditions, included with the attached PDF and shown on the approval page above.</p>`
+    <p style="margin:0 0 16px;font-size:12px;color:#74808B;">Before accepting, please take a moment to review the quote details and our Terms &amp; Conditions, included with the attached PDF and shown on the approval page above.</p>`
   const closing = `<p style="margin:0 0 16px;">This quote is valid for 14 days. If you'd like to proceed, click the button above. For any questions, feel free to call or reply to this email.</p>`
   const html = shellHtml(shell, `${paragraphsHtml(message)}\n    ${cta}\n    ${closing}`)
   const text = `${message.trim()}\n\nQuote Total: ${totalFmt}\n\nView & Approve: ${approvalUrl}\n\nBefore accepting, please take a moment to review the quote details and our Terms & Conditions, included with the attached PDF and shown on the approval page above.\n\nThis quote is valid for 14 days. If you'd like to proceed, click the link above. For any questions, feel free to call or reply to this email.\n\n${signoffText(shell)}`
@@ -62,7 +62,7 @@ export function buildBatchEmail(opts: {
   const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;border:1px solid rgba(44,62,80,0.10);">
       ${rowsHtml}
     </table>`
-  const tcNote = `<p style="margin:0 0 16px;font-size:12px;color:#8A9BA6;">Before accepting, please take a moment to review each quote and our Terms &amp; Conditions, included with the attached PDFs and shown on the approval pages.</p>`
+  const tcNote = `<p style="margin:0 0 16px;font-size:12px;color:#74808B;">Before accepting, please take a moment to review each quote and our Terms &amp; Conditions, included with the attached PDFs and shown on the approval pages.</p>`
   const closing = `<p style="margin:0 0 16px;">Each quote is valid for 14 days from when it was issued. Just click through to approve, and we'll take care of the rest. If you have any questions or would like to adjust anything, simply reply to this email or give us a call.</p>`
 
   const html = shellHtml(shell, `${paragraphsHtml(message)}\n    ${summaryLine}\n    ${table}\n    ${tcNote}\n    ${closing}`)

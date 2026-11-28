@@ -59,9 +59,21 @@ export function buildReceiptEmail(opts: {
   shell: EmailShell
   balanceHtml: string
   balanceText: string
+  reviewUrl?: string | null
 }): { html: string; text: string } {
-  const { message, shell, balanceHtml, balanceText } = opts
-  const html = shellHtml(shell, `${paragraphsHtml(message)}\n    ${balanceHtml}`)
-  const text = `${message.trim()}\n${balanceText}\n\n${signoffText(shell)}`
+  const { message, shell, balanceHtml, balanceText, reviewUrl } = opts
+  // Review CTA — asking right after payment (peak goodwill) compounds into leads.
+  const reviewHtml = reviewUrl
+    ? `\n    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:20px 0 4px"><tr><td style="background:#eef4f0;border:1px solid #cfe0d6;border-radius:4px;padding:14px 18px">
+         <p style="margin:0 0 8px;color:#3f6b57;font-size:14px;font-weight:bold">How did we do?</p>
+         <p style="margin:0 0 10px;color:#3f6b57;font-size:13px">If you were happy with the service, a quick review means the world to a local business — it only takes 30 seconds.</p>
+         <a href="${reviewUrl}" style="display:inline-block;background:#76A58F;color:#fff;text-decoration:none;padding:9px 18px;font-size:13px;border-radius:3px">Leave a review ★</a>
+       </td></tr></table>`
+    : ''
+  const reviewText = reviewUrl
+    ? `\n\nHow did we do? If you were happy with the service, a quick review means the world — it only takes 30 seconds: ${reviewUrl}`
+    : ''
+  const html = shellHtml(shell, `${paragraphsHtml(message)}\n    ${balanceHtml}${reviewHtml}`)
+  const text = `${message.trim()}\n${balanceText}${reviewText}\n\n${signoffText(shell)}`
   return { html, text }
 }

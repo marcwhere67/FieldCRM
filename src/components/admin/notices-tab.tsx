@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { toast } from 'sonner'
 import { Plus, Pin, Trash2, Megaphone, Edit2, X } from 'lucide-react'
 import { formatDateTime } from '@/lib/format'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -67,7 +68,7 @@ export function NoticesTab({ initialNotices, canManage }: Props) {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Delete this notice?')) return
+    if (!(await confirmDialog({ message: 'Delete this notice?', danger: true, confirmText: 'Delete' }))) return
     const res = await fetch(`/api/admin/notices/${id}`, { method: 'DELETE' })
     if (res.ok) { setNotices(prev => prev.filter(n => n.id !== id)); toast.success('Notice deleted') }
     else toast.error('Delete failed')

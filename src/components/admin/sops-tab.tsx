@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 import { Plus, Search, Edit2, Trash2, ChevronDown, ChevronUp, CheckCircle, FileText, Archive, X } from 'lucide-react'
@@ -8,7 +9,7 @@ import { formatDate } from '@/lib/format'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
 }
 
 const inp: React.CSSProperties = {
@@ -75,7 +76,7 @@ export function SopsTab({ initialSops, canManage }: Props) {
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Delete this SOP?')) return
+    if (!(await confirmDialog({ message: 'Delete this SOP?', danger: true, confirmText: 'Delete' }))) return
     const res = await fetch(`/api/admin/sops/${id}`, { method: 'DELETE' })
     if (res.ok) { setSops(prev => prev.filter(s => s.id !== id)); toast.success('SOP deleted') }
     else toast.error('Delete failed')

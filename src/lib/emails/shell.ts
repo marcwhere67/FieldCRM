@@ -26,7 +26,7 @@ const NAVY = '#2C3E50'
 const SAGE = '#76A58F'
 const CREAM = '#F5F0EB'
 const INK = '#1C2A35'
-const MUTED = '#8A9BA6'
+const MUTED = '#74808B'
 const BORDER = 'rgba(44,62,80,0.10)'
 // Georgia is the closest web-safe stand-in for the app's Cormorant Garamond
 // serif — real web fonts aren't reliable across email clients.

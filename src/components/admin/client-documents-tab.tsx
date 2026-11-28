@@ -1,13 +1,14 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { toast } from 'sonner'
 import { Download, Trash2, FileText, FileSignature, Image as ImageIcon, ClipboardList, File, Search } from 'lucide-react'
 import { formatDate } from '@/lib/format'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
 }
 
 const CATEGORY_META: Record<string, { label: string; icon: React.ElementType }> = {
@@ -52,7 +53,7 @@ export function ClientDocumentsTab({ initialDocs, canManage }: Props) {
   }, {})
 
   async function handleDelete(id: string, title: string) {
-    if (!confirm(`Delete "${title}"? This can't be undone.`)) return
+    if (!(await confirmDialog({ message: `Delete "${title}"? This can't be undone.`, danger: true, confirmText: 'Delete' }))) return
     try {
       const res = await fetch(`/api/documents/${id}`, { method: 'DELETE' })
       if (!res.ok) throw new Error((await res.json()).error)

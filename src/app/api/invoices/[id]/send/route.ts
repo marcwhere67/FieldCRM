@@ -23,6 +23,7 @@ const SOURCE = 'api/invoices/[id]/send'
 const sendSchema = z.object({
   subject: zShortText(300).optional(),
   message: zLongText(10_000).optional(),
+  cc: zShortText(500).optional(),
 })
 
 // GET → the default editable draft for the "Review & send" modal.
@@ -93,7 +94,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const fromHeader = shell.orgName ? `"${shell.orgName.replace(/"/g, '')}" <${orgEmail}>` : orgEmail
     await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, [
       { filename: `${invoice.invoice_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' },
-    ])
+    ], parsed.data.cc)
     sent = true
   } catch (err) {
     await captureError(err, {

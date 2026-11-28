@@ -1,7 +1,7 @@
 'use client'
 
 const C = {
-  navy: '#2C3E50', sage: '#76A58F', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  navy: '#2C3E50', sage: '#76A58F', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
 }
 
 interface MonthBar {

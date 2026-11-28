@@ -60,7 +60,7 @@ export function PipelineBoard({ stages: initialStages, contacts: initialContacts
         <div>
           <p style={{ color: '#76A58F', letterSpacing: '0.2em', fontSize: 10, textTransform: 'uppercase', marginBottom: 2 }}>Sales</p>
           <h1 style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: 28, fontWeight: 300 }}>Pipeline</h1>
-          <p style={{ color: '#8A9BA6', fontSize: 12, marginTop: 2 }}>{assignedContacts} of {contacts.length} contacts in pipeline</p>
+          <p style={{ color: '#74808B', fontSize: 12, marginTop: 2 }}>{assignedContacts} of {contacts.length} contacts in pipeline</p>
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -87,7 +87,7 @@ export function PipelineBoard({ stages: initialStages, contacts: initialContacts
             <div className="flex items-center justify-center w-full">
               <div className="text-center space-y-3">
                 <p style={{ color: '#4A5A65', fontSize: 14 }}>No pipeline stages yet</p>
-                <p style={{ color: '#8A9BA6', fontSize: 12 }}>Create your first stage to start tracking leads</p>
+                <p style={{ color: '#74808B', fontSize: 12 }}>Create your first stage to start tracking leads</p>
                 <button onClick={() => setShowStageModal(true)}
                   style={{ backgroundColor: '#2C3E50', color: '#fff', padding: '8px 18px', fontSize: 11, letterSpacing: '0.1em' }}
                   className="inline-flex items-center gap-2 uppercase hover:opacity-80 transition-opacity mt-2">
@@ -111,15 +111,15 @@ export function PipelineBoard({ stages: initialStages, contacts: initialContacts
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: stage.color }} />
                         <span style={{ color: '#2C3E50', fontSize: 11, letterSpacing: '0.1em', textTransform: 'uppercase', fontWeight: 500 }}>{stage.name}</span>
-                        <span style={{ color: '#8A9BA6', fontSize: 10, backgroundColor: 'rgba(44,62,80,0.08)', padding: '1px 7px' }}>{stageContacts.length}</span>
+                        <span style={{ color: '#74808B', fontSize: 10, backgroundColor: 'rgba(44,62,80,0.08)', padding: '1px 7px' }}>{stageContacts.length}</span>
                       </div>
                       <div className="flex items-center gap-1">
                         <button onClick={() => setShowQuickAdd(stage.id)}
-                          style={{ color: '#8A9BA6', width: 24, height: 24 }} className="flex items-center justify-center hover:text-[#2C3E50] hover:bg-white transition-colors">
+                          style={{ color: '#74808B', width: 24, height: 24 }} className="flex items-center justify-center hover:text-[#2C3E50] hover:bg-white transition-colors">
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                         <button onClick={() => setEditingStage(stage)}
-                          style={{ color: '#8A9BA6', width: 24, height: 24 }} className="flex items-center justify-center hover:text-[#2C3E50] hover:bg-white transition-colors">
+                          style={{ color: '#74808B', width: 24, height: 24 }} className="flex items-center justify-center hover:text-[#2C3E50] hover:bg-white transition-colors">
                           <Settings className="w-3 h-3" />
                         </button>
                       </div>
@@ -156,9 +156,9 @@ export function PipelineBoard({ stages: initialStages, contacts: initialContacts
                   onDragLeave={() => setDragOverStage(null)}
                   onDrop={e => onDrop(e, null)}>
                   <div className="flex items-center gap-2 mb-2.5 px-1">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: '#8A9BA6' }} />
-                    <span style={{ color: '#8A9BA6', fontSize: 11, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Unassigned</span>
-                    <span style={{ color: '#8A9BA6', fontSize: 10, backgroundColor: 'rgba(44,62,80,0.06)', padding: '1px 7px' }}>{unassigned.length}</span>
+                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: '#74808B' }} />
+                    <span style={{ color: '#74808B', fontSize: 11, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Unassigned</span>
+                    <span style={{ color: '#74808B', fontSize: 10, backgroundColor: 'rgba(44,62,80,0.06)', padding: '1px 7px' }}>{unassigned.length}</span>
                   </div>
                   <div style={{
                     border: dragOverStage === '__unassigned__' ? '1px solid #76A58F' : '1px dashed rgba(44,62,80,0.15)',
@@ -224,7 +224,7 @@ function ContactCard({ contact, isDragging, onDragStart, onDragEnd }: {
         <div className="min-w-0">
           <p style={{ color: '#1C2A35', fontSize: 12, fontWeight: 500 }} className="truncate">{name}</p>
           {contact.company_name && (
-            <p style={{ color: '#8A9BA6', fontSize: 10, marginTop: 1 }} className="flex items-center gap-1 truncate">
+            <p style={{ color: '#74808B', fontSize: 10, marginTop: 1 }} className="flex items-center gap-1 truncate">
               <Building2 className="w-2.5 h-2.5 shrink-0" />{contact.company_name}
             </p>
           )}
@@ -233,12 +233,12 @@ function ContactCard({ contact, isDragging, onDragStart, onDragEnd }: {
       {(contact.phone || contact.email) && (
         <div style={{ borderTop: '1px solid rgba(44,62,80,0.06)', paddingTop: 6, marginTop: 4 }} className="space-y-0.5">
           {contact.phone && (
-            <p style={{ color: '#8A9BA6', fontSize: 10 }} className="flex items-center gap-1">
+            <p style={{ color: '#74808B', fontSize: 10 }} className="flex items-center gap-1">
               <Phone className="w-2.5 h-2.5 shrink-0" />{contact.phone}
             </p>
           )}
           {contact.email && (
-            <p style={{ color: '#8A9BA6', fontSize: 10 }} className="flex items-center gap-1 truncate">
+            <p style={{ color: '#74808B', fontSize: 10 }} className="flex items-center gap-1 truncate">
               <Mail className="w-2.5 h-2.5 shrink-0" /><span className="truncate">{contact.email}</span>
             </p>
           )}

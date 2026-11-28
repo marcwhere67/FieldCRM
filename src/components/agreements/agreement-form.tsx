@@ -12,7 +12,7 @@ import { ContactPicker } from '@/components/contacts/contact-picker'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB', fg: '#1C2A35',
-  muted: '#8A9BA6', border: 'rgba(44,62,80,0.12)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
+  muted: '#74808B', border: 'rgba(44,62,80,0.12)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 const inp: React.CSSProperties = { backgroundColor: '#fff', border: `1px solid ${C.border}`, color: C.fg, fontSize: 13, height: 38, width: '100%', padding: '0 10px', outline: 'none' }
 const label: React.CSSProperties = { color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 6, display: 'block' }

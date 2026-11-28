@@ -5,10 +5,12 @@ import { toast } from 'sonner'
 import { X, Plus, Trash2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
 import { computeTotals, lineSubtotal, type MoneyLine } from '@/lib/money'
+import { AddressPicker } from '@/components/properties/address-picker'
+import type { ServiceAddress, ServiceAddressSelection } from '@/lib/address'
 
 interface InvoiceLine extends MoneyLine { description: string }
 
-const C = { navy: '#2C3E50', muted: '#8A9BA6', border: 'rgba(44,62,80,0.12)' }
+const C = { navy: '#2C3E50', muted: '#74808B', border: 'rgba(44,62,80,0.12)' }
 const inp = { width: '100%', padding: '8px 10px', fontSize: 13, border: `1px solid ${C.border}`, background: '#fff', color: C.navy }
 const labelSt = { color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase' as const, display: 'block', marginBottom: 6 }
 
@@ -16,17 +18,25 @@ interface Props {
   invoiceId: string
   invoiceNumber: string | null
   initialLines: InvoiceLine[]
+  contactId: string
+  initialPropertyId?: string | null
+  initialServiceAddress?: ServiceAddress | null
   onClose: () => void
   // Called after a successful save. wasSent lets the parent prompt a re-send.
   onSaved: () => void
 }
 
-export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, onClose, onSaved }: Props) {
+export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, contactId, initialPropertyId, initialServiceAddress, onClose, onSaved }: Props) {
   const [lineItems, setLineItems] = useState<InvoiceLine[]>(
     initialLines.length > 0
       ? initialLines.map(l => ({ ...l, subtotal: lineSubtotal(Number(l.quantity), Number(l.unit_price)) }))
       : [{ description: '', quantity: 1, unit_price: 0, tax_rate: 0, subtotal: 0 }],
   )
+  const [addressSel, setAddressSel] = useState<ServiceAddressSelection>({
+    property_id: initialPropertyId ?? null,
+    service_address: initialServiceAddress ?? null,
+    save_new: false,
+  })
   const [saving, setSaving] = useState(false)
 
   const { subtotal, tax, total } = computeTotals(lineItems)
@@ -47,11 +57,16 @@ export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, onClo
     const items = lineItems.filter(i => i.description.trim() !== '')
     if (items.length === 0) { toast.error('Add at least one line item'); return }
 
+    const serviceAddress = addressSel.service_address && addressSel.service_address.line1.trim() ? addressSel.service_address : null
     setSaving(true)
     const res = await fetch(`/api/invoices/${invoiceId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ line_items: items }),
+      body: JSON.stringify({
+        line_items: items,
+        property_id: addressSel.property_id, service_address: serviceAddress,
+        save_new: serviceAddress ? addressSel.save_new : false,
+      }),
     })
     const data = await res.json().catch(() => null)
     setSaving(false)
@@ -72,6 +87,12 @@ export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, onClo
         </div>
 
         <div style={{ padding: 20 }} className="space-y-4">
+          {contactId && (
+            <div>
+              <label style={labelSt}>Service / billing address</label>
+              <AddressPicker contactId={contactId} value={addressSel} onChange={setAddressSel} />
+            </div>
+          )}
           <div className="space-y-2">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
               <label style={labelSt}>Line items</label>

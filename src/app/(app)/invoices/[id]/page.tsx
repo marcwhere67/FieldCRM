@@ -15,7 +15,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     .from('invoices')
     .select(`
       *,
-      contacts!invoices_contact_id_fkey(id, first_name, last_name, email, phone),
+      contacts!invoices_contact_id_fkey(id, first_name, last_name, email, phone, address_line1, address_line2, suburb, state, postcode),
       jobs!invoices_job_id_fkey(id, title),
       quotes!invoices_quote_id_fkey(id, quote_number)
     `)

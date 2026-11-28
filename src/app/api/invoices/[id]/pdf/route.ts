@@ -29,7 +29,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('id, invoice_number, org_id, status, line_items, subtotal, tax, total, notes, deposit_credit, due_date, created_at, stripe_payment_link, contacts!invoices_contact_id_fkey(first_name, last_name, email, address_line1, suburb, state, postcode), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
+    .select('id, invoice_number, org_id, status, line_items, subtotal, tax, total, notes, deposit_credit, service_address, due_date, created_at, stripe_payment_link, contacts!invoices_contact_id_fkey(first_name, last_name, email, address_line1, address_line2, suburb, state, postcode), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
     .eq('id', id)
     .eq('org_id', profile.org_id)
     .single()

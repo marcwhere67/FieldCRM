@@ -8,7 +8,7 @@ import { occurrencesBetween, type Frequency } from '@/lib/recurring'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB', fg: '#1C2A35',
-  muted: '#8A9BA6', border: 'rgba(44,62,80,0.1)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
+  muted: '#74808B', border: 'rgba(44,62,80,0.1)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
 const FREQ_LABEL: Record<string, string> = {

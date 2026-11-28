@@ -4,8 +4,8 @@
     {
       "name": "fieldcrm",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--port", "3333"],
-      "port": 3333
+      "runtimeArgs": ["run", "dev"],
+      "port": 3000
     }
   ]
 }

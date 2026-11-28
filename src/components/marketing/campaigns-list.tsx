@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useRouter } from 'next/navigation'
 import { CampaignForm } from './campaign-form'
 import { toast } from 'sonner'
@@ -24,7 +25,7 @@ interface Props {
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -73,7 +74,7 @@ export function CampaignsList({ initialCampaigns, pipelineStages, canManage }: P
   }
 
   async function handleSend(campaign: Campaign) {
-    if (!confirm(`Send "${campaign.name}" now? This cannot be undone.`)) return
+    if (!(await confirmDialog({ message: `Send "${campaign.name}" now? This cannot be undone.`, confirmText: 'Send' }))) return
     setSending(campaign.id)
     try {
       const res = await fetch(`/api/campaigns/${campaign.id}/send`, { method: 'POST' })
@@ -91,7 +92,7 @@ export function CampaignsList({ initialCampaigns, pipelineStages, canManage }: P
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Delete this campaign?')) return
+    if (!(await confirmDialog({ message: 'Delete this campaign?', danger: true, confirmText: 'Delete' }))) return
     const res = await fetch(`/api/campaigns/${id}`, { method: 'DELETE' })
     if (res.ok) { setCampaigns(prev => prev.filter(c => c.id !== id)); toast.success('Campaign deleted') }
     else toast.error('Delete failed')

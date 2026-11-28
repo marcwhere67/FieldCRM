@@ -7,7 +7,7 @@ import { TrendingUp, TrendingDown, Briefcase } from 'lucide-react'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB', fg: '#1C2A35',
-  muted: '#8A9BA6', border: 'rgba(44,62,80,0.1)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
+  muted: '#74808B', border: 'rgba(44,62,80,0.1)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
   green: '#5d8c76', red: '#dc2626',
 }
 
@@ -55,8 +55,8 @@ export function JobCostingView({ rows }: { rows: CostRow[] }) {
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {[
           { label: 'Revenue', value: formatCurrency(totals.revenue), accent: C.navy },
-          { label: 'Labour', value: formatCurrency(totals.labour), accent: '#8A9BA6' },
-          { label: 'Materials', value: formatCurrency(totals.materials), accent: '#8A9BA6' },
+          { label: 'Labour', value: formatCurrency(totals.labour), accent: '#74808B' },
+          { label: 'Materials', value: formatCurrency(totals.materials), accent: '#74808B' },
           { label: `Gross margin${totals.marginPct != null ? ` · ${totals.marginPct}%` : ''}`, value: formatCurrency(totals.margin), accent: totals.margin >= 0 ? C.green : C.red },
         ].map(s => (
           <div key={s.label} style={{ border: `1px solid ${C.border}`, backgroundColor: '#fff', padding: 16 }}>

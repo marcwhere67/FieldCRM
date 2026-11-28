@@ -22,7 +22,7 @@ interface Props {
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -81,6 +81,12 @@ export function NewJobForm({ orgId, contacts, teamMembers, initialContactId, ini
     const { data, error } = await supabase.from('jobs').insert(payload).select('id').single()
     if (error) { toast.error('Failed to create job'); setLoading(false); return }
     toast.success('Job created')
+    // Notify the assigned crew member of their new job (fire-and-forget).
+    if (assignedUsers.length > 0) {
+      fetch(`/api/jobs/${data.id}/notify`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'created' }),
+      }).catch(() => {})
+    }
     router.push(`/jobs/${data.id}`)
   }
 

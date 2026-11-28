@@ -4,6 +4,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { rateLimit, clientIp } from '@/lib/rate-limit'
 import { captureError } from '@/lib/monitor'
 import { notifyNewLead } from '@/lib/notify'
+import { notifyNewLeadPush } from '@/lib/notifications'
 import { normaliseAuPhone } from '@/lib/validation/phone'
 import { parseBody } from '@/lib/http'
 
@@ -164,14 +165,19 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ org
 
   // CRM-native notification: email the org's inbox via connected Gmail.
   // Best-effort (never throws) — the lead is already saved.
+  const leadName = [firstName, lastName].filter(Boolean).join(' ')
   await notifyNewLead(org.id, {
-    name: [firstName, lastName].filter(Boolean).join(' '),
+    name: leadName,
     phone,
     email,
     address,
     serviceType,
     notes: notesParts.join('\n') || null,
   })
+
+  // Phone push to the office team. Best-effort (never throws) — the lead is
+  // already saved. Tapping the notification opens the pipeline.
+  await notifyNewLeadPush(org.id, { name: leadName, serviceType, phone })
 
   // Relay the same submission to Formspree so the existing email notification
   // keeps working while the CRM becomes the source of truth. Best-effort —

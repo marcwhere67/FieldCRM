@@ -7,7 +7,7 @@ import { formatDate, melbourneDateOnly } from '@/lib/format'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -51,7 +51,7 @@ const emptyProfile: Omit<EmployeeProfile, 'user_id'> = { hire_date: '', job_titl
 const emptyLeave = { type: 'annual', start_date: '', end_date: '', start_time: '', end_time: '', days: 0, reason: '' }
 
 const inputCls = { backgroundColor: '#fff', border: '1px solid rgba(44,62,80,0.15)', borderRadius: 0, color: '#1C2A35', fontSize: 13, height: 36, width: '100%', padding: '0 10px', outline: 'none' } as React.CSSProperties
-const labelSt = { color: '#8A9BA6', fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase' as const, marginBottom: 5, display: 'block' }
+const labelSt = { color: '#74808B', fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase' as const, marginBottom: 5, display: 'block' }
 
 export function TeamView({ members: initialMembers, leaveRequests: initialLeave, currentUserId, isManager }: Props) {
   const [members] = useState<TeamMember[]>(initialMembers)
@@ -523,7 +523,7 @@ export function TeamView({ members: initialMembers, leaveRequests: initialLeave,
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex justify-between">
-      <span style={{ color: '#8A9BA6', fontSize: 12 }}>{label}</span>
+      <span style={{ color: '#74808B', fontSize: 12 }}>{label}</span>
       <span style={{ color: '#4A5A65', fontSize: 12 }} className="capitalize">{value}</span>
     </div>
   )

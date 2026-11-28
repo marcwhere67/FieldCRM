@@ -21,7 +21,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { data: contact } = await admin
     .from('contacts')
-    .select('id, org_id, first_name, last_name, email, address_line1, suburb, state, postcode')
+    .select('id, org_id, first_name, last_name, email, address_line1, address_line2, suburb, state, postcode')
     .eq('portal_auth_id', user.id)
     .maybeSingle()
 
@@ -29,7 +29,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const [{ data: quote }, { data: org }] = await Promise.all([
     admin.from('quotes')
-      .select('quote_number, status, line_items, subtotal, tax, total, notes_client, valid_until, deposit_type, deposit_amount, clean_type, created_at')
+      .select('quote_number, status, line_items, subtotal, tax, total, notes_client, valid_until, deposit_type, deposit_amount, clean_type, clean_frequency, service_address, created_at')
       .eq('id', id)
       .eq('contact_id', contact.id)
       .single(),

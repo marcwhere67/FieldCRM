@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 import { Plus, Edit2, Trash2, ArrowUp, ArrowDown, Camera, X, CheckCircle } from 'lucide-react'
@@ -8,7 +9,7 @@ import { procedurePhotoSrc } from '@/lib/photo-url'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
 }
 
 const inp: React.CSSProperties = {
@@ -123,7 +124,7 @@ export function ProceduresTab({ initialProcedures, canManage }: Props) {
   }
 
   async function deleteStep(procedureId: string, stepId: string) {
-    if (!confirm('Remove this step? Steps already used on jobs will be archived instead of deleted.')) return
+    if (!(await confirmDialog({ message: 'Remove this step? Steps already used on jobs will be archived instead of deleted.', danger: true, confirmText: 'Remove' }))) return
     const res = await fetch(`/api/admin/procedures/${procedureId}/steps/${stepId}`, { method: 'DELETE' })
     const data = await res.json().catch(() => null)
     if (!res.ok) { toast.error('Delete failed'); return }

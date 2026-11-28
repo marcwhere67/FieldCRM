@@ -3,6 +3,7 @@ import path from 'path'
 import { registerPdfFonts, SERIF } from './fonts'
 import { getScope, QUOTE_TERMS, ADD_ONS } from '../scope-of-work'
 import { stripDocYear } from '../format'
+import { resolveServiceAddress, type ServiceAddress } from '../address'
 
 registerPdfFonts()
 
@@ -334,6 +335,10 @@ interface Props {
     deposit_amount: number | null
     created_at: string
     clean_type?: string | null
+    clean_frequency?: string | null
+    service_address?: ServiceAddress | null
+    approved_by?: string | null
+    approved_at?: string | null
   }
   org: {
     name: string
@@ -347,14 +352,18 @@ interface Props {
     last_name: string
     email: string
     address_line1: string | null
+    address_line2?: string | null
     suburb: string | null
     state: string | null
     postcode: string | null
   }
 }
 
+const FREQ_LABELS: Record<string, string> = { oneoff: 'One-off', weekly: 'Weekly', fortnightly: 'Fortnightly', monthly: 'Monthly' }
+
 export function QuotePDF({ quote, org, contact }: Props) {
   const scope = getScope(quote.clean_type)
+  const serviceAddr = resolveServiceAddress(quote.service_address, contact)
   return (
     <Document>
       <Page size="A4" style={styles.page}>
@@ -379,8 +388,8 @@ export function QuotePDF({ quote, org, contact }: Props) {
             <Text style={styles.billTo}>
               {[
                 `${contact.first_name} ${contact.last_name}`.trim(),
-                contact.address_line1 || '',
-                contact.suburb ? `${contact.suburb}${contact.state ? ` ${contact.state}` : ''}${contact.postcode ? ` ${contact.postcode}` : ''}` : '',
+                serviceAddr?.label || '',
+                ...(serviceAddr?.lines ?? []),
                 contact.email || '',
               ].filter(Boolean).join('\n')}
             </Text>
@@ -390,7 +399,8 @@ export function QuotePDF({ quote, org, contact }: Props) {
             <Text style={styles.docTitle}>{stripDocYear(quote.quote_number)}</Text>
             <Text style={styles.docMeta}>
               Quote date: {formatDate(quote.created_at)}{'\n'}
-              {quote.valid_until ? `Expiry date: ${formatDate(quote.valid_until)}` : ''}
+              {quote.valid_until ? `Expiry date: ${formatDate(quote.valid_until)}\n` : ''}
+              {quote.clean_frequency && quote.clean_frequency !== 'oneoff' ? `Frequency: ${FREQ_LABELS[quote.clean_frequency] ?? quote.clean_frequency}` : ''}
             </Text>
           </View>
         </View>
@@ -440,15 +450,24 @@ export function QuotePDF({ quote, org, contact }: Props) {
           )}
         </View>
 
-        {/* How to accept */}
-        <View style={styles.notes}>
-          <Text style={styles.notesLabel}>How to accept this quote</Text>
-          <Text style={styles.notesText}>
-            Use the approval link in your email{org.phone ? `, or call us on ${org.phone}` : ''}
-            {org.email ? `, or reply to ${org.email}` : ''}.
-            {quote.valid_until ? ` This quote is valid until ${formatDate(quote.valid_until)}.` : ''}
-          </Text>
-        </View>
+        {/* Acceptance stamp (once accepted) — otherwise how-to-accept */}
+        {quote.status === 'approved' && quote.approved_by ? (
+          <View style={[styles.notes, { backgroundColor: '#eef4f0', borderColor: '#cfe0d6' }]}>
+            <Text style={styles.notesLabel}>Accepted</Text>
+            <Text style={styles.notesText}>
+              Accepted by {quote.approved_by}{quote.approved_at ? ` on ${formatDate(quote.approved_at)}` : ''}.
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.notes}>
+            <Text style={styles.notesLabel}>How to accept this quote</Text>
+            <Text style={styles.notesText}>
+              Use the approval link in your email{org.phone ? `, or call us on ${org.phone}` : ''}
+              {org.email ? `, or reply to ${org.email}` : ''}.
+              {quote.valid_until ? ` This quote is valid until ${formatDate(quote.valid_until)}.` : ''}
+            </Text>
+          </View>
+        )}
 
         {/* Notes */}
         {quote.notes_client && (

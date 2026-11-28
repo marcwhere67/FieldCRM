@@ -7,10 +7,12 @@ import { X, Plus, Trash2 } from 'lucide-react'
 import { formatCurrency } from '@/lib/format'
 import { computeTotals, lineSubtotal, type MoneyLine } from '@/lib/money'
 import { ContactPicker } from '@/components/contacts/contact-picker'
+import { AddressPicker } from '@/components/properties/address-picker'
+import type { ServiceAddressSelection } from '@/lib/address'
 
 interface InvoiceLine extends MoneyLine { description: string }
 
-const C = { navy: '#2C3E50', muted: '#8A9BA6', border: 'rgba(44,62,80,0.12)' }
+const C = { navy: '#2C3E50', muted: '#74808B', border: 'rgba(44,62,80,0.12)' }
 const inp = { width: '100%', padding: '8px 10px', fontSize: 13, border: `1px solid ${C.border}`, background: '#fff', color: C.navy }
 const labelSt = { color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase' as const, display: 'block', marginBottom: 6 }
 
@@ -19,11 +21,18 @@ interface Contact { id: string; first_name: string; last_name: string; email: st
 interface Props {
   contacts: Contact[]
   onClose: () => void
+  /** Preselect a client (e.g. when opened from a contact's page). */
+  defaultContactId?: string
 }
 
-export function NewInvoiceModal({ contacts, onClose }: Props) {
+export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) {
   const router = useRouter()
-  const [contactId, setContactId] = useState('')
+  const [contactId, setContactId] = useState(defaultContactId ?? '')
+  const [addressSel, setAddressSel] = useState<ServiceAddressSelection>({ property_id: null, service_address: null, save_new: false })
+  function changeContact(id: string) {
+    setContactId(id)
+    setAddressSel({ property_id: null, service_address: null, save_new: false })
+  }
   const [lineItems, setLineItems] = useState<InvoiceLine[]>([
     { description: '', quantity: 1, unit_price: 0, tax_rate: 0, subtotal: 0 },
   ])
@@ -48,11 +57,16 @@ export function NewInvoiceModal({ contacts, onClose }: Props) {
     const items = lineItems.filter(i => i.description.trim() !== '')
     if (items.length === 0) { toast.error('Add at least one line item'); return }
 
+    const serviceAddress = addressSel.service_address && addressSel.service_address.line1.trim() ? addressSel.service_address : null
     setSaving(true)
     const res = await fetch('/api/invoices', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contact_id: contactId, line_items: items }),
+      body: JSON.stringify({
+        contact_id: contactId, line_items: items,
+        property_id: addressSel.property_id, service_address: serviceAddress,
+        save_new: serviceAddress ? addressSel.save_new : false,
+      }),
     })
     const data = await res.json()
     setSaving(false)
@@ -79,8 +93,15 @@ export function NewInvoiceModal({ contacts, onClose }: Props) {
 
           <div>
             <label style={labelSt}>Client</label>
-            <ContactPicker contacts={contacts} value={contactId} onChange={setContactId} />
+            <ContactPicker contacts={contacts} value={contactId} onChange={changeContact} />
           </div>
+
+          {contactId && (
+            <div>
+              <label style={labelSt}>Service / billing address</label>
+              <AddressPicker contactId={contactId} value={addressSel} onChange={setAddressSel} />
+            </div>
+          )}
 
           <div className="space-y-2">
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>

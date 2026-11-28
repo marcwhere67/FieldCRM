@@ -4,12 +4,15 @@ import { useState } from 'react'
 import { formatCurrency, formatDate } from '@/lib/format'
 import { CheckCircle, XCircle, Clock, AlertCircle, ChevronDown } from 'lucide-react'
 import { QUOTE_TERMS, getScope, ADD_ONS } from '@/lib/scope-of-work'
+import { resolveServiceAddress, type ServiceAddress } from '@/lib/address'
 
 interface LineItem { id: string; description: string; quantity: number; unit_price: number; subtotal: number; tax_rate: number }
 interface Quote {
   id: string; quote_number: string; status: string; subtotal: number; tax: number; total: number
   valid_until: string | null; notes_client: string | null; line_items: LineItem[]
   clean_type?: string | null
+  clean_frequency?: string | null
+  service_address?: ServiceAddress | null
   deposit_type?: string; deposit_value?: number; deposit_amount?: number
   contacts: { first_name: string; last_name: string; email: string | null } | { first_name: string; last_name: string; email: string | null }[] | null
   properties: { label: string | null; address_line1: string | null; suburb: string | null; state: string | null; postcode: string | null } | null | unknown[]
@@ -19,9 +22,11 @@ interface Props { quote: Quote; org: Org | null }
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
+
+const FREQ_LABELS: Record<string, string> = { oneoff: 'One-off', weekly: 'Weekly', fortnightly: 'Fortnightly', monthly: 'Monthly' }
 
 // Explicit bullet rows that mirror the PDF (sage dot + text). Native <ul>
 // markers are stripped by Tailwind's Preflight reset, so we draw the • ourselves.
@@ -41,6 +46,7 @@ function BulletList({ items }: { items: string[] }) {
 export function QuoteApproval({ quote, org }: Props) {
   const [status, setStatus] = useState(quote.status)
   const [loading, setLoading] = useState<'approve' | 'decline' | null>(null)
+  const [acceptName, setAcceptName] = useState('')
   const [termsOpen, setTermsOpen] = useState(false)
   const [scopeOpen, setScopeOpen] = useState(true)
   const scope = getScope(quote.clean_type)
@@ -49,6 +55,8 @@ export function QuoteApproval({ quote, org }: Props) {
   const property = Array.isArray(quote.properties)
     ? (quote.properties as { label: string | null; address_line1: string | null; suburb: string | null; state: string | null; postcode: string | null }[])[0]
     : quote.properties as { label: string | null; address_line1: string | null; suburb: string | null; state: string | null; postcode: string | null } | null
+  // Prefer the per-quote address snapshot; fall back to the linked property.
+  const serviceAddr = resolveServiceAddress(quote.service_address, property)
   const isExpired  = quote.valid_until && new Date(quote.valid_until) < new Date()
   const isTerminal = ['approved', 'declined', 'converted'].includes(status)
 
@@ -57,7 +65,7 @@ export function QuoteApproval({ quote, org }: Props) {
     const res = await fetch(`/api/quote-approval/${quote.id}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action }),
+      body: JSON.stringify({ action, name: action === 'approve' ? acceptName.trim() : undefined }),
     })
     if (res.ok) setStatus(action === 'approve' ? 'approved' : 'declined')
     setLoading(null)
@@ -72,6 +80,14 @@ export function QuoteApproval({ quote, org }: Props) {
           {org?.abn && <p style={{ color: C.muted, fontSize: 12, marginTop: 4 }}>ABN {org.abn}</p>}
           {org?.email && <p style={{ color: C.muted, fontSize: 12 }}>{org.email}</p>}
           {org?.phone && <p style={{ color: C.muted, fontSize: 12 }}>{org.phone}</p>}
+          {/* Trust strip — light social proof to nudge acceptance. */}
+          <div style={{ display: 'inline-flex', flexWrap: 'wrap', justifyContent: 'center', gap: 14, marginTop: 14, color: '#5d8c76', fontSize: 11, letterSpacing: '0.02em' }}>
+            <span>★★★★★ 5.0 on Google</span>
+            <span style={{ color: C.border }}>·</span>
+            <span>Fully insured</span>
+            <span style={{ color: C.border }}>·</span>
+            <span>Local &amp; trusted</span>
+          </div>
         </div>
 
         {status === 'approved' && (
@@ -83,7 +99,7 @@ export function QuoteApproval({ quote, org }: Props) {
         {status === 'declined' && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', backgroundColor: 'rgba(220,38,38,0.06)', border: `1px solid rgba(220,38,38,0.2)` }}>
             <XCircle style={{ width: 16, height: 16, color: '#dc2626', flexShrink: 0 }} />
-            <p style={{ color: '#dc2626', fontSize: 13 }}>Quote declined. Please contact us if you'd like to discuss further.</p>
+            <p style={{ color: '#dc2626', fontSize: 13 }}>Quote declined. Please contact us if you&apos;d like to discuss further.</p>
           </div>
         )}
         {status === 'converted' && (
@@ -105,17 +121,27 @@ export function QuoteApproval({ quote, org }: Props) {
               <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 4 }}>Quote</p>
               <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 24, fontWeight: 300 }}>{quote.quote_number}</p>
             </div>
-            {quote.valid_until && (
-              <div style={{ textAlign: 'right' }}>
-                <p style={{ color: C.muted, fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end', marginBottom: 4 }}>
-                  <Clock style={{ width: 11, height: 11 }} />Valid until
-                </p>
-                <p style={{ fontSize: 12, fontWeight: 500, color: isExpired ? '#dc2626' : C.navy }}>{formatDate(quote.valid_until)}</p>
+            {(quote.valid_until || (quote.clean_frequency && quote.clean_frequency !== 'oneoff')) && (
+              <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {quote.valid_until && (
+                  <div>
+                    <p style={{ color: C.muted, fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end', marginBottom: 4 }}>
+                      <Clock style={{ width: 11, height: 11 }} />Valid until
+                    </p>
+                    <p style={{ fontSize: 12, fontWeight: 500, color: isExpired ? '#dc2626' : C.navy }}>{formatDate(quote.valid_until)}</p>
+                  </div>
+                )}
+                {quote.clean_frequency && quote.clean_frequency !== 'oneoff' && (
+                  <div>
+                    <p style={{ color: C.muted, fontSize: 10, marginBottom: 4 }}>Frequency</p>
+                    <p style={{ fontSize: 12, fontWeight: 500, color: C.sage }}>{FREQ_LABELS[quote.clean_frequency] ?? quote.clean_frequency}</p>
+                  </div>
+                )}
               </div>
             )}
           </div>
 
-          {(contact || property) && (
+          {(contact || serviceAddr) && (
             <div style={{ gap: 24, padding: '20px 24px', borderBottom: `1px solid ${C.border}` }} className="grid grid-cols-1 sm:grid-cols-2">
               {contact && (
                 <div>
@@ -124,11 +150,11 @@ export function QuoteApproval({ quote, org }: Props) {
                   {contact.email && <p style={{ color: C.muted, fontSize: 12 }}>{contact.email}</p>}
                 </div>
               )}
-              {property && (
+              {serviceAddr && (
                 <div>
                   <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 8 }}>Service address</p>
-                  <p style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>{property.label ?? property.address_line1}</p>
-                  <p style={{ color: C.muted, fontSize: 12 }}>{[property.suburb, property.state, property.postcode].filter(Boolean).join(', ')}</p>
+                  {serviceAddr.label && <p style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>{serviceAddr.label}</p>}
+                  {serviceAddr.lines.map((l, i) => <p key={i} style={{ color: i === 0 && !serviceAddr.label ? C.navy : C.muted, fontSize: i === 0 && !serviceAddr.label ? 13 : 12, fontWeight: i === 0 && !serviceAddr.label ? 500 : 400 }}>{l}</p>)}
                 </div>
               )}
             </div>
@@ -241,19 +267,28 @@ export function QuoteApproval({ quote, org }: Props) {
           </div>
 
           {!isTerminal && !isExpired && (
-            <div style={{ display: 'flex', gap: 10, padding: '20px 24px' }}>
-              <button onClick={() => respond('approve')} disabled={loading !== null}
-                style={{ flex: 1, padding: '10px', fontSize: 11, letterSpacing: '0.08em', backgroundColor: C.sage, color: '#fff', border: 'none', cursor: loading ? 'default' : 'pointer', opacity: loading ? 0.6 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                className="uppercase">
-                <CheckCircle style={{ width: 14, height: 14 }} />
-                {loading === 'approve' ? 'Approving…' : 'Approve quote'}
-              </button>
-              <button onClick={() => respond('decline')} disabled={loading !== null}
-                style={{ flex: 1, padding: '10px', fontSize: 11, letterSpacing: '0.08em', border: `1px solid rgba(220,38,38,0.3)`, color: '#dc2626', background: '#fff', cursor: loading ? 'default' : 'pointer', opacity: loading ? 0.6 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
-                className="uppercase hover:opacity-70 transition-opacity">
-                <XCircle style={{ width: 14, height: 14 }} />
-                {loading === 'decline' ? 'Declining…' : 'Decline'}
-              </button>
+            <div style={{ padding: '20px 24px' }}>
+              <label style={{ display: 'block', color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 6 }}>Your name</label>
+              <input value={acceptName} onChange={e => setAcceptName(e.target.value)} placeholder="Enter your full name to accept"
+                style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: 0, padding: '10px 12px', fontSize: 14, color: C.fg, outline: 'none', marginBottom: 12 }} />
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button onClick={() => respond('approve')} disabled={loading !== null || !acceptName.trim()}
+                  title={!acceptName.trim() ? 'Enter your name to accept' : undefined}
+                  style={{ flex: 1, padding: '12px', fontSize: 11, letterSpacing: '0.08em', backgroundColor: C.sage, color: '#fff', border: 'none', cursor: loading || !acceptName.trim() ? 'default' : 'pointer', opacity: loading || !acceptName.trim() ? 0.5 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                  className="uppercase">
+                  <CheckCircle style={{ width: 14, height: 14 }} />
+                  {loading === 'approve' ? 'Approving…' : 'Approve quote'}
+                </button>
+                <button onClick={() => respond('decline')} disabled={loading !== null}
+                  style={{ flex: 1, padding: '12px', fontSize: 11, letterSpacing: '0.08em', border: `1px solid rgba(220,38,38,0.3)`, color: '#dc2626', background: '#fff', cursor: loading ? 'default' : 'pointer', opacity: loading ? 0.6 : 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                  className="uppercase hover:opacity-70 transition-opacity">
+                  <XCircle style={{ width: 14, height: 14 }} />
+                  {loading === 'decline' ? 'Declining…' : 'Decline'}
+                </button>
+              </div>
+              <p style={{ color: C.muted, fontSize: 11, marginTop: 10, textAlign: 'center' }}>
+                By approving, you accept this quote and its terms &amp; conditions.
+              </p>
             </div>
           )}
         </div>

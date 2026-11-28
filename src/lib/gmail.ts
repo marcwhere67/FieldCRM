@@ -188,6 +188,16 @@ export function encodeHeader(value: string): string {
   return `=?UTF-8?B?${Buffer.from(value, 'utf8').toString('base64')}?=`
 }
 
+// Normalises a user-entered CC field (comma/semicolon separated) into a clean
+// comma-joined list of valid-looking addresses. Returns undefined when nothing
+// usable remains, so callers can simply omit the Cc header.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+export function sanitizeEmailList(raw: string | null | undefined): string | undefined {
+  if (!raw) return undefined
+  const list = raw.split(/[,;]/).map(s => s.trim()).filter(s => EMAIL_RE.test(s))
+  return list.length ? Array.from(new Set(list)).join(', ') : undefined
+}
+
 // A From/To header is `"Display Name" <addr@host>` — only the display name may
 // be encoded; the address must stay literal.
 export function encodeAddressHeader(value: string): string {
@@ -233,7 +243,10 @@ export async function sendEmailViaGmail(
   htmlBody: string,
   textBody?: string,
   attachments?: EmailAttachment[],
+  cc?: string,
 ) {
+  const ccList = sanitizeEmailList(cc)
+  const ccHeader = ccList ? `Cc: ${encodeHeader(ccList)}\n` : ''
   // The staff member's Gmail signature is composed INTO the email body (see
   // EmailShell.signatureHtml) rather than appended here — appending after
   // </html> produced a malformed document and a visible gap.
@@ -276,7 +289,7 @@ ${b64}`
 
     mimeMessage = `From: ${encodeAddressHeader(from)}
 To: ${encodeAddressHeader(to)}
-Subject: ${encodeHeader(subject)}
+${ccHeader}Subject: ${encodeHeader(subject)}
 MIME-Version: 1.0
 Content-Type: multipart/mixed; boundary="${mixedBoundary}"
 
@@ -288,7 +301,7 @@ ${attachmentParts}
   } else {
     mimeMessage = `From: ${encodeAddressHeader(from)}
 To: ${encodeAddressHeader(to)}
-Subject: ${encodeHeader(subject)}
+${ccHeader}Subject: ${encodeHeader(subject)}
 MIME-Version: 1.0
 ${altPart}`
   }

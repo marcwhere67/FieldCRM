@@ -17,6 +17,8 @@ export const logCleanSchema = z.object({
   rate: zPositiveMoneyInput,
   description: zNullableText(200),
   invoice_now: zBoolish.optional().default(true),
+  // Remember both the rate and the line description on the contact so the next
+  // turnover for this client pre-fills the exact same billing line.
   remember_rate: zBoolish.optional().default(true),
 })
 

@@ -6,10 +6,11 @@ import { toast } from 'sonner'
 import { X } from 'lucide-react'
 import { melbourneDateOnly, formatCurrencyExact } from '@/lib/format'
 import { DEFAULT_TURNOVER_DESCRIPTION } from '@/lib/validation/job'
+import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -25,25 +26,33 @@ const labelSt: React.CSSProperties = {
 
 // Records an ad-hoc turnover clean that has already happened (Airbnb).
 //
-// Two steps behind one button: POST /api/jobs/log-clean creates the completed
-// job at the client's flat rate, then — if "invoice now" is on — the existing
-// complete-and-invoice route raises the invoice and emails it. The rate is
-// remembered on the contact so the next turnover pre-fills.
+// POST /api/jobs/log-clean creates the completed job at the client's flat rate.
+// If "invoice this clean" is on, POST /api/jobs/[jobId]/invoice then raises a
+// DRAFT invoice and we open the shared Review & send modal (email + PDF preview)
+// so it can be checked before sending via /api/invoices/[id]/send — the same
+// path the invoice detail page uses. The rate + line description are remembered
+// on the contact so the next turnover pre-fills.
 export function LogCleanModal({
-  contactId, contactName, contactEmail, defaultRate, onClose,
+  contactId, contactName, contactEmail, defaultRate, defaultDescription, onClose,
 }: {
   contactId: string
   contactName: string
   contactEmail: string | null
   defaultRate: number | null
+  defaultDescription: string | null
   onClose: () => void
 }) {
   const router = useRouter()
   const [saving, setSaving] = useState(false)
   const [serviceDate, setServiceDate] = useState(melbourneDateOnly())
   const [rate, setRate] = useState(defaultRate != null ? String(defaultRate) : '')
-  const [description, setDescription] = useState('')
+  const [description, setDescription] = useState(defaultDescription ?? '')
   const [invoiceNow, setInvoiceNow] = useState(true)
+  // Once the clean is logged and its DRAFT invoice prepared, we switch from the
+  // form to the Review & send modal (email + PDF preview) instead of firing off
+  // the email blind.
+  const [invoiceId, setInvoiceId] = useState<string | null>(null)
+  const [emailDraft, setEmailDraft] = useState<EmailDraft | null>(null)
 
   const rateNum = Number(rate)
   const rateValid = rate.trim() !== '' && !Number.isNaN(rateNum) && rateNum > 0
@@ -81,22 +90,70 @@ export function LogCleanModal({
       return
     }
 
-    // Invoice + email through the same route recurring jobs use. A failure
-    // here is NOT a failure of the clean — the job is already saved, so say so
-    // plainly rather than implying nothing happened.
-    const invRes = await fetch(`/api/jobs/${data.job.id}/complete-and-invoice`, { method: 'POST' })
+    // Prepare the invoice as a DRAFT (not sent) so it can be previewed. A
+    // failure here is NOT a failure of the clean — the job is already saved.
+    const invRes = await fetch(`/api/jobs/${data.job.id}/invoice`, { method: 'POST' })
     const invData = await invRes.json().catch(() => ({}))
-    setSaving(false)
-
-    if (!invRes.ok) {
-      toast.error(`Clean logged, but the invoice failed: ${invData.error ?? 'unknown error'}`)
-    } else if (invData.sent) {
-      toast.success(`Clean logged and invoice emailed to ${contactEmail}`)
-    } else {
-      toast.warning(`Clean logged and invoice created, but not emailed: ${invData.warning ?? 'unknown reason'}`)
+    if (!invRes.ok || !invData.id) {
+      setSaving(false)
+      toast.error(`Clean logged, but couldn't prepare the invoice: ${invData.error ?? 'unknown error'}`)
+      onClose()
+      router.refresh()
+      return
     }
+
+    // Load the default email so the Review & send modal opens pre-filled.
+    const draftRes = await fetch(`/api/invoices/${invData.id}/send`)
+    const draft = await draftRes.json().catch(() => null)
+    setSaving(false)
+    if (!draftRes.ok || !draft) {
+      toast.warning(`Clean logged and invoice saved as a draft — open the invoice to send it. (${draft?.error ?? 'preview unavailable'})`)
+      onClose()
+      router.refresh()
+      return
+    }
+    setInvoiceId(invData.id)
+    setEmailDraft(draft)
+  }
+
+  // Send the reviewed invoice email via the standard invoice send route (same
+  // path the invoice detail page uses), which finalises the invoice number.
+  async function sendInvoice(subject: string, message: string, cc: string) {
+    if (!invoiceId) return
+    setSaving(true)
+    const res = await fetch(`/api/invoices/${invoiceId}/send`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject, message, cc }),
+    })
+    const data = await res.json().catch(() => null)
+    setSaving(false)
+    if (!res.ok) { toast.error(data?.error ? `Sending failed: ${data.error}` : 'Sending failed — invoice kept as a draft'); return }
+    toast.success(`Invoice emailed to ${contactEmail}`)
     onClose()
     router.refresh()
+  }
+
+  // Closing the preview WITHOUT sending: the clean is logged and the draft
+  // invoice is saved, so exit cleanly and point the user to it.
+  function closePreview() {
+    toast.message('Invoice saved as a draft — send it anytime from the invoice.')
+    onClose()
+    router.refresh()
+  }
+
+  // Clean logged + draft invoice ready → review the email and PDF before sending.
+  if (emailDraft && invoiceId) {
+    return (
+      <SendEmailModal
+        draft={emailDraft}
+        sending={saving}
+        onSend={sendInvoice}
+        onClose={closePreview}
+        previewUrl={`/api/invoices/${invoiceId}/preview`}
+        pdfUrl={`/api/invoices/${invoiceId}/pdf`}
+        documentLabel="invoice"
+      />
+    )
   }
 
   return (
@@ -142,6 +199,11 @@ export function LogCleanModal({
                 value={description} onChange={e => setDescription(e.target.value)}
                 placeholder={DEFAULT_TURNOVER_DESCRIPTION} style={inp}
               />
+              <p style={{ color: C.muted, fontSize: 11, marginTop: 5 }}>
+                {defaultDescription
+                  ? 'Saved line for this client. Edit it here and the new wording is remembered.'
+                  : 'Saved against this client so the next turnover pre-fills the same line.'}
+              </p>
             </div>
 
             <label style={{ display: 'flex', alignItems: 'flex-start', gap: 9, cursor: canInvoice ? 'pointer' : 'not-allowed' }}>
@@ -151,10 +213,10 @@ export function LogCleanModal({
                 style={{ marginTop: 2, accentColor: C.sage }}
               />
               <span style={{ color: C.fg, fontSize: 13 }}>
-                Invoice and email straight away
+                Invoice this clean
                 <span style={{ display: 'block', color: C.muted, fontSize: 11, marginTop: 2 }}>
                   {canInvoice
-                    ? `Sends to ${contactEmail}`
+                    ? `Preview the email and PDF, then send to ${contactEmail}`
                     : 'This client has no email address — add one to invoice automatically'}
                 </span>
               </span>
@@ -177,7 +239,7 @@ export function LogCleanModal({
             <button type="submit" disabled={saving || !rateValid}
               style={{ backgroundColor: C.navy, color: '#fff', padding: '8px 16px', fontSize: 11, letterSpacing: '0.08em', opacity: saving || !rateValid ? 0.5 : 1 }}
               className="uppercase hover:opacity-80 transition-opacity">
-              {saving ? 'Saving…' : invoiceNow && canInvoice ? 'Log & invoice' : 'Log clean'}
+              {saving ? 'Saving…' : invoiceNow && canInvoice ? 'Log & review invoice' : 'Log clean'}
             </button>
           </div>
         </form>

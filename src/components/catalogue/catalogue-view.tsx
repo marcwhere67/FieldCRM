@@ -5,7 +5,7 @@ import { Plus, Search, Package, Wrench, Pencil, Archive, ArchiveRestore, X } fro
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -233,16 +233,16 @@ function ProductCard({ product: p, canManage, onEdit, onToggle }: { product: Pro
         <div style={{ flex: 1, minWidth: 0 }}>
           <div className="flex items-center gap-2 flex-wrap">
             <p style={{ color: '#2C3E50', fontWeight: 500, fontSize: 13 }} className="truncate">{p.name}</p>
-            {p.category && <span style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '2px 6px', backgroundColor: 'rgba(44,62,80,0.06)', color: '#8A9BA6' }}>{p.category}</span>}
+            {p.category && <span style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', padding: '2px 6px', backgroundColor: 'rgba(44,62,80,0.06)', color: '#74808B' }}>{p.category}</span>}
           </div>
-          {p.description && <p style={{ color: '#8A9BA6', fontSize: 11, marginTop: 4 }} className="line-clamp-2">{p.description}</p>}
+          {p.description && <p style={{ color: '#74808B', fontSize: 11, marginTop: 4 }} className="line-clamp-2">{p.description}</p>}
         </div>
         {canManage && (
           <div className="flex items-center gap-1 shrink-0">
-            <button onClick={() => onEdit(p)} style={{ color: '#8A9BA6', width: 26, height: 26 }} className="flex items-center justify-center hover:text-[#2C3E50] transition-colors">
+            <button onClick={() => onEdit(p)} style={{ color: '#74808B', width: 26, height: 26 }} className="flex items-center justify-center hover:text-[#2C3E50] transition-colors">
               <Pencil style={{ width: 12, height: 12 }} />
             </button>
-            <button onClick={() => onToggle(p)} style={{ color: '#8A9BA6', width: 26, height: 26 }} className="flex items-center justify-center hover:text-[#b45309] transition-colors">
+            <button onClick={() => onToggle(p)} style={{ color: '#74808B', width: 26, height: 26 }} className="flex items-center justify-center hover:text-[#b45309] transition-colors">
               {p.active ? <Archive style={{ width: 12, height: 12 }} /> : <ArchiveRestore style={{ width: 12, height: 12 }} />}
             </button>
           </div>
@@ -250,7 +250,7 @@ function ProductCard({ product: p, canManage, onEdit, onToggle }: { product: Pro
       </div>
       <div style={{ marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#76A58F', fontSize: 18 }}>{fmt(p.unit_price)}</span>
-        <span style={{ color: '#8A9BA6', fontSize: 11 }}>per {p.unit}</span>
+        <span style={{ color: '#74808B', fontSize: 11 }}>per {p.unit}</span>
       </div>
     </div>
   )

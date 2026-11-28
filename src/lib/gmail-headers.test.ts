@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { encodeHeader, encodeAddressHeader } from './gmail'
+import { encodeHeader, encodeAddressHeader, sanitizeEmailList } from './gmail'
 
 // MIME headers are ASCII-only (RFC 5322). Non-ASCII must be wrapped as an
 // RFC 2047 encoded-word or recipients see mojibake — this bit us with an em
@@ -52,5 +52,29 @@ describe('encodeAddressHeader', () => {
 
   it('handles a bare address with no display name', () => {
     expect(encodeAddressHeader('hi@example.com')).toBe('hi@example.com')
+  })
+})
+
+describe('sanitizeEmailList', () => {
+  it('returns undefined for empty / whitespace / null input', () => {
+    expect(sanitizeEmailList(undefined)).toBeUndefined()
+    expect(sanitizeEmailList('')).toBeUndefined()
+    expect(sanitizeEmailList('   ')).toBeUndefined()
+  })
+
+  it('trims and joins comma- or semicolon-separated addresses', () => {
+    expect(sanitizeEmailList('a@x.com, b@y.com ; c@z.com')).toBe('a@x.com, b@y.com, c@z.com')
+  })
+
+  it('drops entries that are not valid email addresses', () => {
+    expect(sanitizeEmailList('good@x.com, not-an-email, also bad')).toBe('good@x.com')
+  })
+
+  it('de-duplicates repeated addresses', () => {
+    expect(sanitizeEmailList('a@x.com, a@x.com')).toBe('a@x.com')
+  })
+
+  it('returns undefined when nothing valid remains', () => {
+    expect(sanitizeEmailList('nope, still-nope')).toBeUndefined()
   })
 })

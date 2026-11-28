@@ -49,7 +49,7 @@ export async function notifyNewLead(orgId: string, lead: NewLeadInfo): Promise<v
     ]
     const rowsHtml = rows
       .filter(([, v]) => v)
-      .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#8A9BA6;font-size:13px;vertical-align:top">${k}</td><td style="padding:4px 0;color:#2C3E50;font-size:14px">${escapeHtml(String(v))}</td></tr>`)
+      .map(([k, v]) => `<tr><td style="padding:4px 16px 4px 0;color:#74808B;font-size:13px;vertical-align:top">${k}</td><td style="padding:4px 0;color:#2C3E50;font-size:14px">${escapeHtml(String(v))}</td></tr>`)
       .join('')
 
     const html = `

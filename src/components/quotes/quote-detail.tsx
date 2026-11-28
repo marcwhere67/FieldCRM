@@ -1,16 +1,20 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { QuoteBuilder } from '@/components/quotes/quote-builder'
 import { formatCurrency, formatDate, melbourneDateOnly } from '@/lib/format'
 import { melbourneToUtcISO } from '@/lib/recurring'
+import { resolveServiceAddress, type ServiceAddress } from '@/lib/address'
 import { toast } from 'sonner'
-import { ArrowLeft, Send, CheckCircle, Copy, Trash2, Edit2, ExternalLink, MoreHorizontal, Pencil } from 'lucide-react'
+import { ArrowLeft, Send, CheckCircle, XCircle, Copy, Trash2, Edit2, ExternalLink, MoreHorizontal, Pencil, ChevronDown, Clock } from 'lucide-react'
+import { QUOTE_TERMS, getScope, ADD_ONS } from '@/lib/scope-of-work'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
 import { ShareDocButton } from '@/components/ui/share-doc-button'
+import { QuotePhotos } from './quote-photos'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger
@@ -18,11 +22,13 @@ import {
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', subtle: 'rgba(44,62,80,0.08)',
+  fg: '#1C2A35', muted: '#74808B', subtle: 'rgba(44,62,80,0.08)',
   border: 'rgba(44,62,80,0.09)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
-const schedInput: React.CSSProperties = { backgroundColor: '#fff', border: '1px solid rgba(118,165,143,0.35)', color: C.fg, fontSize: 13, height: 34, padding: '0 10px', outline: 'none' }
+const FREQ_LABELS: Record<string, string> = { oneoff: 'One-off', weekly: 'Weekly', fortnightly: 'Fortnightly', monthly: 'Monthly' }
+
+const schedInput: React.CSSProperties = { backgroundColor: '#fff', border: '1px solid rgba(118,165,143,0.35)', color: C.fg, fontSize: 13, height: 34, padding: '0 10px', outline: 'none', boxSizing: 'border-box' }
 const schedLabel: React.CSSProperties = { color: '#3f6b57', fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 5, display: 'block' }
 
 const STATUS_STYLE: Record<string, { bg: string; color: string; border: string }> = {
@@ -31,7 +37,7 @@ const STATUS_STYLE: Record<string, { bg: string; color: string; border: string }
   viewed:    { bg: 'rgba(124,58,237,0.07)',  color: '#7c3aed', border: 'rgba(124,58,237,0.18)' },
   approved:  { bg: 'rgba(118,165,143,0.10)', color: '#5d8c76', border: 'rgba(118,165,143,0.28)' },
   declined:  { bg: 'rgba(220,38,38,0.07)',   color: '#dc2626', border: 'rgba(220,38,38,0.18)' },
-  expired:   { bg: 'rgba(44,62,80,0.06)',    color: '#8A9BA6', border: 'rgba(44,62,80,0.15)' },
+  expired:   { bg: 'rgba(44,62,80,0.06)',    color: '#74808B', border: 'rgba(44,62,80,0.15)' },
   converted: { bg: 'rgba(118,165,143,0.10)', color: '#5d8c76', border: 'rgba(118,165,143,0.28)' },
 }
 
@@ -44,6 +50,10 @@ interface Quote {
   notes_client: string | null; notes_internal: string | null; line_items: LineItem[]
   deposit_type: string; deposit_value: number; deposit_amount: number; created_at: string
   clean_type: string | null
+  clean_frequency: string | null
+  property_id: string | null
+  service_address: ServiceAddress | null
+  internal_photos?: { path: string; name: string; uploaded_at: string }[]
   contacts: Contact[] | Contact | null; properties: Property[] | Property | null
 }
 interface Service { id: string; name: string; description: string | null; unit_price: number; unit: string; tax_rate: number }
@@ -64,16 +74,22 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
 
   const contact = Array.isArray(quote.contacts) ? quote.contacts[0] : quote.contacts
   const property = Array.isArray(quote.properties) ? quote.properties[0] : quote.properties
+  // Prefer the per-quote address snapshot; fall back to the linked property.
+  const serviceAddr = resolveServiceAddress(quote.service_address, property)
   const approvalUrl = `${typeof window !== 'undefined' ? window.location.origin : ''}/quote-approval/${quote.id}`
   const st = STATUS_STYLE[quote.status] ?? STATUS_STYLE.draft
 
   const [emailDraft, setEmailDraft] = useState<EmailDraft | null>(null)
   const [loadingDraft, setLoadingDraft] = useState(false)
+  const [internalPhotos, setInternalPhotos] = useState<{ path: string; name: string; uploaded_at: string }[]>(quote.internal_photos ?? [])
   const [schedDate, setSchedDate] = useState('')
   const [schedTime, setSchedTime] = useState('09:00')
   const [schedDuration, setSchedDuration] = useState(120)
+  const [scopeOpen, setScopeOpen] = useState(true)
+  const [termsOpen, setTermsOpen] = useState(false)
+  const scope = getScope(quote.clean_type)
 
-  function sendQuote(override?: { subject: string; message: string }) {
+  function sendQuote(override?: { subject: string; message: string; cc?: string }) {
     if (!contact?.email) { toast.error('Contact has no email address'); return }
     startTransition(async () => {
       const res = await fetch(`/api/quotes/${quote.id}/send`, {
@@ -103,7 +119,7 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
   }
 
   async function deleteQuote() {
-    if (!confirm('Delete this quote? This cannot be undone.')) return
+    if (!(await confirmDialog({ message: 'Delete this quote? This cannot be undone.', danger: true, confirmText: 'Delete' }))) return
     startTransition(async () => {
       const { error } = await supabase.from('quotes').delete().eq('id', quote.id)
       if (error) { toast.error('Failed to delete quote'); return }
@@ -114,7 +130,7 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
   async function copyApprovalLink() { await navigator.clipboard.writeText(approvalUrl); toast.success('Approval link copied') }
 
   async function markApproved() {
-    if (!confirm('Mark this quote as approved on the client\'s behalf? Do this only if the client has confirmed (e.g. by phone).')) return
+    if (!(await confirmDialog({ message: 'Mark this quote as approved on the client\'s behalf? Do this only if the client has confirmed (e.g. by phone).' }))) return
     startTransition(async () => {
       const { error } = await supabase
         .from('quotes')
@@ -122,6 +138,19 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
         .eq('id', quote.id)
       if (error) { toast.error('Failed to mark as approved'); return }
       toast.success('Quote marked as approved')
+      router.refresh()
+    })
+  }
+
+  async function markDeclined() {
+    if (!(await confirmDialog({ message: 'Mark this quote as declined? Do this once the client has told you they won\'t be going ahead.' }))) return
+    startTransition(async () => {
+      const { error } = await supabase
+        .from('quotes')
+        .update({ status: 'declined', declined_at: new Date().toISOString() })
+        .eq('id', quote.id)
+      if (error) { toast.error('Failed to mark as declined'); return }
+      toast.success('Quote marked as declined')
       router.refresh()
     })
   }
@@ -209,12 +238,19 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
               <Send className="w-3.5 h-3.5" />Send & notify
             </button>
           )}
-          {quote.status === 'sent' && (
-            <button onClick={markApproved} disabled={isPending}
-              style={{ backgroundColor: C.sage, color: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em' }}
-              className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity disabled:opacity-40">
-              <CheckCircle className="w-3.5 h-3.5" />Mark approved
-            </button>
+          {['sent', 'viewed'].includes(quote.status) && (
+            <>
+              <button onClick={markApproved} disabled={isPending}
+                style={{ backgroundColor: C.sage, color: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em' }}
+                className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity disabled:opacity-40">
+                <CheckCircle className="w-3.5 h-3.5" />Mark approved
+              </button>
+              <button onClick={markDeclined} disabled={isPending}
+                style={{ border: '1px solid rgba(220,38,38,0.3)', color: '#dc2626', backgroundColor: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em' }}
+                className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity disabled:opacity-40">
+                <XCircle className="w-3.5 h-3.5" />Mark declined
+              </button>
+            </>
           )}
           {quote.status === 'approved' && (
             <button onClick={convertToJob} disabled={isPending}
@@ -309,6 +345,8 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
           quote.valid_until ? { label: 'Valid until', value: formatDate(quote.valid_until), color: new Date(quote.valid_until) < new Date() ? '#dc2626' : C.fg } : null,
           quote.approved_at ? { label: 'Approved', value: formatDate(quote.approved_at), color: C.sage } : null,
           quote.declined_at ? { label: 'Declined', value: formatDate(quote.declined_at), color: '#dc2626' } : null,
+          quote.clean_frequency && quote.clean_frequency !== 'oneoff'
+            ? { label: 'Frequency', value: FREQ_LABELS[quote.clean_frequency] ?? quote.clean_frequency, color: C.sage } : null,
           viewCount > 0 ? {
             label: viewCount > 1 ? 'Viewed' : 'Viewed',
             value: viewCount > 1 ? `${viewCount}× — reopened${lastViewedAt ? `, last ${formatDate(lastViewedAt)}` : ''}` : `Once${lastViewedAt ? `, ${formatDate(lastViewedAt)}` : ''}`,
@@ -322,114 +360,197 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
         ))}
       </div>
 
-      {/* Quote document */}
+      {/* Quote document — matches the client-facing approval page layout */}
       <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, boxShadow: '0 1px 3px rgba(44,62,80,0.05),0 4px 14px rgba(44,62,80,0.04)' }}>
-        {/* Company header */}
-        <div style={{ borderBottom: `1px solid ${C.border}`, padding: '24px' }} className="flex items-start justify-between">
+        {/* Company header + quote number */}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '20px 24px', borderBottom: `1px solid ${C.border}` }}>
           <div>
-            {org?.logo_url && <img src={org.logo_url} alt={org.name} style={{ height: 48, width: 'auto', marginBottom: 10 }} />}
-            <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 20, fontWeight: 400 }}>{org?.name}</p>
-            {org?.abn && <p style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>ABN {org.abn}</p>}
-            {org?.email && <p style={{ color: '#4A5A65', fontSize: 12, marginTop: 4 }}>{org.email}</p>}
-            {org?.phone && <p style={{ color: '#4A5A65', fontSize: 12 }}>{org.phone}</p>}
+            <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 4 }}>Quote</p>
+            <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 24, fontWeight: 300 }}>{quote.quote_number}</p>
           </div>
-          <div className="text-right">
-            <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 4 }}>Quote</p>
-            <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 22 }}>{quote.quote_number}</p>
-          </div>
-        </div>
-
-        {/* Bill to / Property */}
-        <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }} className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <div>
-            <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Bill to</p>
-            {contact ? (
-              <>
-                <p style={{ color: C.navy, fontSize: 14, fontWeight: 500 }}>{contact.first_name} {contact.last_name}</p>
-                {contact.email && <p style={{ color: '#4A5A65', fontSize: 12, marginTop: 2 }}>{contact.email}</p>}
-                {contact.phone && <p style={{ color: '#4A5A65', fontSize: 12 }}>{contact.phone}</p>}
-              </>
-            ) : <p style={{ color: C.muted, fontSize: 13 }}>—</p>}
-          </div>
-          {property && (
-            <div>
-              <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Service address</p>
-              <p style={{ color: C.navy, fontSize: 14, fontWeight: 500 }}>{property.label ?? property.address_line1}</p>
-              <p style={{ color: '#4A5A65', fontSize: 12, marginTop: 2 }}>{[property.suburb, property.state, property.postcode].filter(Boolean).join(', ')}</p>
+          {(quote.valid_until || (quote.clean_frequency && quote.clean_frequency !== 'oneoff')) && (
+            <div style={{ textAlign: 'right', display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {quote.valid_until && (
+                <div>
+                  <p style={{ color: C.muted, fontSize: 10, display: 'flex', alignItems: 'center', gap: 4, justifyContent: 'flex-end', marginBottom: 4 }}>
+                    <Clock style={{ width: 11, height: 11 }} />Valid until
+                  </p>
+                  <p style={{ fontSize: 12, fontWeight: 500, color: new Date(quote.valid_until) < new Date() ? '#dc2626' : C.navy }}>{formatDate(quote.valid_until)}</p>
+                </div>
+              )}
+              {quote.clean_frequency && quote.clean_frequency !== 'oneoff' && (
+                <div>
+                  <p style={{ color: C.muted, fontSize: 10, marginBottom: 4 }}>Frequency</p>
+                  <p style={{ fontSize: 12, fontWeight: 500, color: C.sage }}>{FREQ_LABELS[quote.clean_frequency] ?? quote.clean_frequency}</p>
+                </div>
+              )}
             </div>
           )}
         </div>
 
+        {/* Prepared for / Service address */}
+        {(contact || serviceAddr) && (
+          <div style={{ gap: 24, padding: '20px 24px', borderBottom: `1px solid ${C.border}` }} className="grid grid-cols-1 sm:grid-cols-2">
+            {contact && (
+              <div>
+                <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 8 }}>Prepared for</p>
+                <p style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>{contact.first_name} {contact.last_name}</p>
+                {contact.email && <p style={{ color: C.muted, fontSize: 12 }}>{contact.email}</p>}
+                {contact.phone && <p style={{ color: C.muted, fontSize: 12 }}>{contact.phone}</p>}
+              </div>
+            )}
+            {serviceAddr && (
+              <div>
+                <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 8 }}>Service address</p>
+                {serviceAddr.label && <p style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>{serviceAddr.label}</p>}
+                {serviceAddr.lines.map((l, i) => <p key={i} style={{ color: i === 0 && !serviceAddr.label ? C.navy : C.muted, fontSize: i === 0 && !serviceAddr.label ? 13 : 12, fontWeight: i === 0 && !serviceAddr.label ? 500 : 400 }}>{l}</p>)}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Line items */}
-        <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 10, borderBottom: `1px solid ${C.border}`, color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
+        <div style={{ padding: '20px 24px', borderBottom: `1px solid ${C.border}` }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 8, borderBottom: `1px solid ${C.border}`, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', color: C.muted }}>
             <span>Description</span><span>Amount</span>
           </div>
           {(quote.line_items ?? []).map((item, i) => (
-            <div key={item.id ?? i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, padding: '10px 0', borderBottom: `1px solid ${C.subtle}` }}>
+            <div key={item.id ?? i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, padding: '12px 0', borderBottom: `1px solid ${C.border}` }}>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.45 }}>{item.description}</p>
-                <p style={{ color: C.muted, fontSize: 11, marginTop: 3 }}>{item.quantity} × {formatCurrency(item.unit_price)}</p>
+                <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.45, whiteSpace: 'pre-wrap' }}>{item.description}</p>
+                <p style={{ color: C.muted, fontSize: 11, marginTop: 3 }}>
+                  {item.quantity} × {formatCurrency(item.unit_price)}
+                </p>
               </div>
-              <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 15, whiteSpace: 'nowrap' }}>{formatCurrency(item.subtotal)}</p>
+              <p style={{ color: C.navy, fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap' }}>{formatCurrency(item.subtotal)}</p>
             </div>
           ))}
         </div>
 
         {/* Totals */}
-        <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }}>
-          <div style={{ marginLeft: 'auto', width: '100%', maxWidth: 256 }} className="space-y-2">
-            <div className="flex justify-between" style={{ fontSize: 13 }}>
-              <span style={{ color: '#4A5A65' }}>Subtotal</span>
-              <span style={{ color: '#4A5A65' }}>{formatCurrency(quote.subtotal)}</span>
-            </div>
-            {quote.tax > 0 && (
-              <div className="flex justify-between" style={{ fontSize: 13 }}>
-                <span style={{ color: '#4A5A65' }}>GST (10%)</span>
-                <span style={{ color: '#4A5A65' }}>{formatCurrency(quote.tax)}</span>
-              </div>
-            )}
-            <div className="flex justify-between" style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 4 }}>
-              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 17 }}>Total</span>
-              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 17 }}>{formatCurrency(quote.total)}</span>
+        <div style={{ padding: '16px 24px', borderBottom: `1px solid ${C.border}` }}>
+          <div style={{ marginLeft: 'auto', width: '100%', maxWidth: 224 }} className="space-y-2">
+            {[['Subtotal', formatCurrency(quote.subtotal)], ...(quote.tax > 0 ? [['GST (10%)', formatCurrency(quote.tax)]] : [])].map(([l, v]) => (
+              <div key={l} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>{l}</span><span>{v}</span></div>
+            ))}
+            <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
+              <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total</span>
+              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrency(quote.total)}</span>
             </div>
             {quote.deposit_type !== 'none' && quote.deposit_amount > 0 && (
-              <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10 }} className="space-y-1.5">
-                <div className="flex justify-between">
-                  <span style={{ color: '#b45309', fontSize: 13 }}>
-                    Deposit required{quote.deposit_type === 'percentage' && <span style={{ opacity: 0.65 }}> ({quote.deposit_value}%)</span>}
-                  </span>
-                  <span style={{ fontFamily: C.serif, color: '#b45309', fontSize: 15 }}>{formatCurrency(quote.deposit_amount)}</span>
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10, fontSize: 12, color: '#b45309', fontWeight: 500 }}>
+                  <span>Deposit required{quote.deposit_type === 'percentage' && <span style={{ color: C.muted, fontWeight: 400 }}> ({quote.deposit_value}%)</span>}</span>
+                  <span>{formatCurrency(quote.deposit_amount)}</span>
                 </div>
-                <div className="flex justify-between">
-                  <span style={{ color: C.muted, fontSize: 12 }}>Balance on completion</span>
-                  <span style={{ color: C.muted, fontSize: 12 }}>{formatCurrency(quote.total - quote.deposit_amount)}</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: C.muted }}>
+                  <span>Balance on completion</span><span>{formatCurrency(quote.total - quote.deposit_amount)}</span>
                 </div>
-              </div>
+              </>
             )}
           </div>
         </div>
 
         {/* Notes */}
         {quote.notes_client && (
-          <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }}>
-            <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Notes</p>
-            <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.6 }} className="whitespace-pre-wrap">{quote.notes_client}</p>
+          <div style={{ padding: '16px 24px', borderBottom: `1px solid ${C.border}` }}>
+            <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 8 }}>Notes</p>
+            <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{quote.notes_client}</p>
           </div>
         )}
+
+        {/* Scope of Work — matches the client approval page */}
+        {scope && (
+          <div style={{ borderBottom: `1px solid ${C.border}` }}>
+            <button
+              type="button"
+              onClick={() => setScopeOpen((o) => !o)}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 24px', background: 'none', border: 'none', cursor: 'pointer' }}
+            >
+              <span style={{ color: C.navy, fontSize: 12, fontWeight: 500, letterSpacing: '0.04em' }}>Scope of Work — {scope.title}</span>
+              <ChevronDown style={{ width: 14, height: 14, color: C.muted, transform: scopeOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+            </button>
+            {scopeOpen && (
+              <div style={{ padding: '0 24px 20px' }}>
+                <p style={{ color: '#4A5A65', fontSize: 12, lineHeight: 1.6, marginBottom: 10 }}>{scope.intro}</p>
+                <p style={{ color: C.navy, fontSize: 11, fontWeight: 600, marginBottom: 6 }}>Includes:</p>
+                <div>
+                  {scope.includes.map((item, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+                      <span style={{ color: C.sage, fontSize: 12, lineHeight: 1.6, flexShrink: 0 }}>•</span>
+                      <span style={{ color: '#4A5A65', fontSize: 12, lineHeight: 1.6, flex: 1 }}>{item}</span>
+                    </div>
+                  ))}
+                </div>
+                {scope.footnote && (
+                  <p style={{ color: '#4A5A65', fontSize: 11, lineHeight: 1.6, marginTop: 10, fontStyle: 'italic' }}>{scope.footnote}</p>
+                )}
+                <p style={{ color: C.navy, fontSize: 11, fontWeight: 600, marginTop: 16, marginBottom: 6 }}>Optional Add-ons (available on request):</p>
+                <div>
+                  {ADD_ONS.map((item, i) => (
+                    <div key={i} style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+                      <span style={{ color: C.sage, fontSize: 12, lineHeight: 1.6, flexShrink: 0 }}>•</span>
+                      <span style={{ color: '#4A5A65', fontSize: 12, lineHeight: 1.6, flex: 1 }}>{item}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Terms & Conditions */}
+        <div style={{ borderBottom: `1px solid ${C.border}` }}>
+          <button
+            type="button"
+            onClick={() => setTermsOpen((o) => !o)}
+            style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '14px 24px', background: 'none', border: 'none', cursor: 'pointer' }}
+          >
+            <span style={{ color: C.navy, fontSize: 12, fontWeight: 500, letterSpacing: '0.04em' }}>Terms &amp; Conditions</span>
+            <ChevronDown style={{ width: 14, height: 14, color: C.muted, transform: termsOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.15s' }} />
+          </button>
+          {termsOpen && (
+            <div style={{ padding: '0 24px 20px' }} className="space-y-4">
+              {QUOTE_TERMS.map((section) => (
+                <div key={section.heading}>
+                  <p style={{ color: C.navy, fontSize: 12, fontWeight: 600, marginBottom: 6 }}>{section.heading}</p>
+                  {section.blocks.map((block, bi) =>
+                    'text' in block ? (
+                      <p key={bi} style={{ color: '#4A5A65', fontSize: 12, lineHeight: 1.6, marginBottom: 6 }}>{block.text}</p>
+                    ) : (
+                      <div key={bi} style={{ marginBottom: 6 }}>
+                        {block.bullets.map((b, bj) => (
+                          <div key={bj} style={{ display: 'flex', gap: 8, marginBottom: 4 }}>
+                            <span style={{ color: C.sage, fontSize: 12, lineHeight: 1.6, flexShrink: 0 }}>•</span>
+                            <span style={{ color: '#4A5A65', fontSize: 12, lineHeight: 1.6, flex: 1 }}>{b}</span>
+                          </div>
+                        ))}
+                      </div>
+                    )
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Internal notes (staff-only) */}
         {quote.notes_internal && (
-          <div style={{ padding: '20px 24px' }}>
-            <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Internal notes</p>
-            <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.6 }} className="whitespace-pre-wrap">{quote.notes_internal}</p>
+          <div style={{ borderBottom: `1px solid ${C.border}`, padding: '16px 24px' }}>
+            <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 8 }}>Internal notes</p>
+            <p style={{ color: C.muted, fontSize: 13, lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>{quote.notes_internal}</p>
           </div>
         )}
+        <div style={{ padding: '20px 24px' }}>
+          <QuotePhotos quoteId={quote.id} photos={internalPhotos} onChange={setInternalPhotos} />
+        </div>
       </div>
 
       {emailDraft && (
         <SendEmailModal
           draft={emailDraft}
           sending={isPending}
-          onSend={(subject, message) => sendQuote({ subject, message })}
+          onSend={(subject, message, cc) => sendQuote({ subject, message, cc })}
           onClose={() => setEmailDraft(null)}
           previewUrl={`/api/quotes/${quote.id}/preview`}
           pdfUrl={`/api/quotes/${quote.id}/pdf`}

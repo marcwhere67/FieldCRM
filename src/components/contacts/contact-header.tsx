@@ -5,11 +5,12 @@ import { useRouter } from 'next/navigation'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { MessageSquare, FileText, Briefcase, StickyNote, ChevronLeft, Phone, Mail, Pencil, Sparkles } from 'lucide-react'
+import { MessageSquare, FileText, Receipt, Briefcase, StickyNote, ChevronLeft, Phone, Mail, Pencil, Sparkles } from 'lucide-react'
 import Link from 'next/link'
 import { formatCurrency } from '@/lib/format'
 import { EditContactModal } from './edit-contact-modal'
 import { LogCleanModal } from '@/components/jobs/log-clean-modal'
+import { NewInvoiceModal } from '@/components/invoices/new-invoice-modal'
 
 const STATUS_BADGE: Record<string, { bg: string; color: string; border: string }> = {
   lead:     { bg: 'rgba(37,99,235,0.07)',   color: '#2563eb', border: 'rgba(37,99,235,0.18)' },
@@ -18,6 +19,16 @@ const STATUS_BADGE: Record<string, { bg: string; color: string; border: string }
   inactive: { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)' },
   archived: { bg: 'rgba(220,38,38,0.07)',   color: '#dc2626', border: 'rgba(220,38,38,0.18)' },
 }
+
+// Lifecycle statuses the user can set directly. 'archived' is deliberately
+// excluded — archiving is its own action (sets archived_at + removes the
+// contact from the active list); setting status='archived' here would not.
+const STATUS_OPTIONS = [
+  { value: 'lead', label: 'Lead' },
+  { value: 'prospect', label: 'Prospect' },
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
+]
 
 const AVATAR_COLORS = [
   { bg: 'rgba(118,165,143,0.15)', color: '#5d8c76' },
@@ -52,6 +63,7 @@ interface Props {
     // Flat per-clean price for ad-hoc turnover work; null until the first
     // clean is logged. Prefills the Log Clean modal.
     turnover_rate: number | null
+    turnover_description: string | null
   }
   pipelineStages: { id: string; name: string; color: string }[]
   teamMembers: { id: string; full_name: string }[]
@@ -60,15 +72,26 @@ interface Props {
 export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
   const router = useRouter()
   const supabase = createClient()
+  const [status, setStatus] = useState(contact.status)
   const [stageId, setStageId] = useState(contact.pipeline_stage_id ?? '')
   const [assignedTo, setAssignedTo] = useState(contact.assigned_to ?? '')
   const [showEdit, setShowEdit] = useState(false)
   const [showLogClean, setShowLogClean] = useState(false)
+  const [showNewInvoice, setShowNewInvoice] = useState(false)
 
   const initials = `${contact.first_name[0]}${contact.last_name[0]}`.toUpperCase()
   const name = `${contact.first_name} ${contact.last_name}`
-  const badge = STATUS_BADGE[contact.status] ?? STATUS_BADGE.inactive
+  const badge = STATUS_BADGE[status] ?? STATUS_BADGE.inactive
   const avatarColor = AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length]
+
+  async function updateStatus(value: string | null) {
+    if (!value || value === status) return
+    const previous = status
+    setStatus(value)
+    const { error } = await supabase.from('contacts').update({ status: value }).eq('id', contact.id)
+    if (error) { setStatus(previous); toast.error('Failed to update status') }
+    else { toast.success('Status updated'); router.refresh() }
+  }
 
   async function updateStage(value: string | null) {
     if (!value) return
@@ -88,7 +111,7 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
 
   return (
     <div className="space-y-4">
-      <Link href="/contacts" style={{ color: '#8A9BA6' }} className="inline-flex items-center gap-1.5 text-xs hover:text-[#2C3E50] transition-colors">
+      <Link href="/contacts" style={{ color: '#74808B' }} className="inline-flex items-center gap-1.5 text-xs hover:text-[#2C3E50] transition-colors">
         <ChevronLeft className="w-3.5 h-3.5" />Back to contacts
       </Link>
 
@@ -103,10 +126,10 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
             <div>
               <h1 style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: 28, fontWeight: 300, lineHeight: 1.2 }}>{name}</h1>
               {contact.company_name && (
-                <p style={{ color: '#8A9BA6', fontSize: 13, marginTop: 2 }}>{contact.company_name}</p>
+                <p style={{ color: '#74808B', fontSize: 13, marginTop: 2 }}>{contact.company_name}</p>
               )}
               <div className="flex flex-wrap items-center gap-2 mt-2.5">
-                <span style={{ backgroundColor: badge.bg, color: badge.color, border: `1px solid ${badge.border}`, fontSize: 9, letterSpacing: '0.08em', padding: '2px 8px' }} className="uppercase">{contact.status}</span>
+                <span style={{ backgroundColor: badge.bg, color: badge.color, border: `1px solid ${badge.border}`, fontSize: 9, letterSpacing: '0.08em', padding: '2px 8px' }} className="uppercase">{status}</span>
                 {contact.tags.map(tag => (
                   <span key={tag} style={{ color: '#4A5A65', backgroundColor: '#EDE8E2', fontSize: 10, letterSpacing: '0.05em', padding: '2px 8px' }}>{tag}</span>
                 ))}
@@ -136,7 +159,24 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
         {/* Meta row */}
         <div style={{ borderTop: '1px solid rgba(44,62,80,0.08)', marginTop: 20, paddingTop: 16 }} className="flex flex-wrap gap-5 items-center">
           <div className="flex items-center gap-2">
-            <span style={{ color: '#8A9BA6', fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Stage</span>
+            <span style={{ color: '#74808B', fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Status</span>
+            <Select value={status} onValueChange={updateStatus}>
+              <SelectTrigger style={{ height: 28, fontSize: 12, backgroundColor: '#F5F0EB', border: '1px solid rgba(44,62,80,0.12)', color: '#2C3E50', minWidth: 120 }} className="rounded-none">
+                <SelectValue placeholder="Set status" />
+              </SelectTrigger>
+              <SelectContent style={{ backgroundColor: '#fff', border: '1px solid rgba(44,62,80,0.12)' }} className="rounded-none">
+                {STATUS_OPTIONS.map(o => (
+                  <SelectItem key={o.value} value={o.value} style={{ color: '#1C2A35', fontSize: 12 }}>
+                    <span className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: (STATUS_BADGE[o.value] ?? STATUS_BADGE.inactive).color }} />{o.label}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="flex items-center gap-2">
+            <span style={{ color: '#74808B', fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Stage</span>
             <Select value={stageId} onValueChange={updateStage}>
               <SelectTrigger style={{ height: 28, fontSize: 12, backgroundColor: '#F5F0EB', border: '1px solid rgba(44,62,80,0.12)', color: '#2C3E50', minWidth: 140 }} className="rounded-none">
                 <SelectValue placeholder="Select stage" />
@@ -154,7 +194,7 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
           </div>
 
           <div className="flex items-center gap-2">
-            <span style={{ color: '#8A9BA6', fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Assigned</span>
+            <span style={{ color: '#74808B', fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase' }}>Assigned</span>
             <Select value={assignedTo} onValueChange={updateAssigned}>
               <SelectTrigger style={{ height: 28, fontSize: 12, backgroundColor: '#F5F0EB', border: '1px solid rgba(44,62,80,0.12)', color: '#2C3E50', minWidth: 130 }} className="rounded-none">
                 <SelectValue placeholder="Assign" />
@@ -168,7 +208,7 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
           </div>
 
           <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-            <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 2 }}>Lifetime value</p>
+            <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 2 }}>Lifetime value</p>
             <p style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: 22, lineHeight: 1 }}>{formatCurrency(contact.lifetime_value ?? 0)}</p>
           </div>
         </div>
@@ -178,6 +218,7 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
           {[
             { label: 'Send message', icon: MessageSquare, primary: true,  onClick: () => router.push(`/inbox?contact_id=${contact.id}`) },
             { label: 'New quote',    icon: FileText,      primary: false, onClick: () => router.push(`/quotes/new?contact_id=${contact.id}`) },
+            { label: 'New invoice',  icon: Receipt,       primary: false, onClick: () => setShowNewInvoice(true) },
             { label: 'Book job',     icon: Briefcase,     primary: false, onClick: () => router.push(`/jobs/new?contact_id=${contact.id}`) },
             { label: 'Log clean',    icon: Sparkles,      primary: false, onClick: () => setShowLogClean(true) },
             { label: 'Add note',     icon: StickyNote,    primary: false, onClick: () => router.push(`/contacts/${contact.id}?tab=notes`) },
@@ -204,6 +245,7 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
           contactName={`${contact.first_name} ${contact.last_name}`.trim()}
           contactEmail={contact.email}
           defaultRate={contact.turnover_rate}
+          defaultDescription={contact.turnover_description}
           onClose={() => setShowLogClean(false)}
         />
       )}
@@ -214,6 +256,17 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
           pipelineStages={pipelineStages}
           teamMembers={teamMembers}
           onClose={() => setShowEdit(false)}
+        />
+      )}
+
+      {showNewInvoice && (
+        <NewInvoiceModal
+          contacts={[{
+            id: contact.id, first_name: contact.first_name, last_name: contact.last_name,
+            email: contact.email, phone: contact.phone,
+          }]}
+          defaultContactId={contact.id}
+          onClose={() => setShowNewInvoice(false)}
         />
       )}
     </div>

@@ -5,6 +5,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { sendAsOrg } from '@/lib/org-mailer'
 import { captureError } from '@/lib/monitor'
+import { notifyQuoteReopenedPush } from '@/lib/notifications'
 
 interface QuoteMeta {
   id: string
@@ -67,4 +68,5 @@ async function notifyQuoteReopened(admin: SupabaseClient, quote: QuoteMeta): Pro
   const text = `A customer just opened quote ${quote.quote_number} again.\n\nThis is often the moment to call — they're actively comparing or deciding right now.`
 
   await sendAsOrg(admin, quote.org_id, org.email, subject, html, text)
+  void notifyQuoteReopenedPush(quote.org_id, quote.quote_number)
 }

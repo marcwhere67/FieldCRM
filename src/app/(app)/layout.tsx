@@ -4,6 +4,8 @@ import { Sidebar } from '@/components/layout/sidebar'
 import { Topbar } from '@/components/layout/topbar'
 import { MobileNav } from '@/components/layout/mobile-nav'
 import { Toaster } from '@/components/ui/sonner'
+import { ConfirmHost } from '@/components/ui/confirm-dialog'
+import { SyncProvider } from '@/components/offline/sync-provider'
 import { headers } from 'next/headers'
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
@@ -58,7 +60,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const title = titleMap[segment] ?? 'FieldCRM'
 
   return (
-    <>
+    <SyncProvider>
       <div className="flex h-screen h-[100dvh] bg-[#F5F0EB]">
         {/* Sidebar — desktop only */}
         <div className="hidden md:flex">
@@ -77,6 +79,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <MobileNav role={profile?.role ?? 'admin'} />
       </div>
       <Toaster theme="light" />
-    </>
+      <ConfirmHost />
+    </SyncProvider>
   )
 }

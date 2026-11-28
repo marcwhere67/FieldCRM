@@ -7,7 +7,7 @@ import { renderTemplate, variablesForCategory, TEMPLATE_VARIABLES } from '@/lib/
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   inputBorder: 'rgba(44,62,80,0.15)',
 }
 

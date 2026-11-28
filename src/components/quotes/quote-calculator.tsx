@@ -1,8 +1,10 @@
 'use client'
 
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Calculator, Clock, AlertTriangle, CheckCircle, FileText, ChevronDown } from 'lucide-react'
+import { createClient } from '@/lib/supabase/client'
+import { Calculator, Clock, AlertTriangle, CheckCircle, FileText, ChevronDown, Search, Plus } from 'lucide-react'
+import { EXTERIOR_SCOPE } from '@/lib/scope-of-work'
 
 type CleanType = 'regular' | 'deep' | 'airbnb' | 'end_of_lease'
 type Frequency = 'oneoff' | 'weekly' | 'fortnightly' | 'monthly'
@@ -12,6 +14,14 @@ interface Inputs {
   queenBeds: number; twinBeds: number; fullBaths: number; powderRooms: number
   livingRooms: number; diningAreas: number; offices: number; kitchens: number; laundries: number; storeys: number
   linenBeds: number; ovenClean: boolean; interiorFridge: boolean; balcony: boolean; vanityCupboards: boolean; gstRegistered: boolean
+  // Internal +15% time/price buffer for unseen property condition. Not shown to
+  // the client — folded into the job price. Defaults on for deep/end-of-lease.
+  unseenBuffer: boolean
+}
+
+// Deep & End of Lease carry the unseen-property buffer by default; others don't.
+function bufferDefaultFor(cleanType: CleanType): boolean {
+  return cleanType === 'deep' || cleanType === 'end_of_lease'
 }
 
 const DEFAULT: Inputs = {
@@ -19,6 +29,7 @@ const DEFAULT: Inputs = {
   queenBeds: 0, twinBeds: 0, fullBaths: 0, powderRooms: 0,
   livingRooms: 0, diningAreas: 0, offices: 0, kitchens: 0, laundries: 0, storeys: 1,
   linenBeds: 0, ovenClean: false, interiorFridge: false, balcony: false, vanityCupboards: false, gstRegistered: false,
+  unseenBuffer: false,
 }
 
 interface Property { id: string; label: string; inp: Inputs }
@@ -28,7 +39,7 @@ const FREQ_LABELS: Record<Frequency, string> = { oneoff: 'One-off', weekly: 'Wee
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -79,7 +90,7 @@ function calcResult(inp: Inputs) {
   const baseJobMins = roomBreakdown.reduce((s, r) => s + r.mins, 0)
   const addOnMins   = addOnBreakdown.reduce((s, a) => s + a.mins, 0)
   const addOnCost   = addOnBreakdown.reduce((s, a) => s + a.cost, 0)
-  const bufferMins  = deep ? Math.round(baseJobMins * 0.15) : 0
+  const bufferMins  = inp.unseenBuffer ? Math.round(baseJobMins * 0.15) : 0
   const pricingMins = baseJobMins + bufferMins          // room work only — drives the job price
   const totalJobMins = pricingMins + addOnMins + linenMins + storeyMins  // full time (for scheduling + effective rate)
   const totalHours  = totalJobMins / 60
@@ -124,20 +135,127 @@ function describeProperty(inp: Inputs): string {
     inp.balcony ? 'balcony' : '',
     inp.vanityCupboards ? 'vanity cupboards' : '',
   ].filter(Boolean)
+  // Frequency + clean type lead the description, e.g. "Weekly Deep Clean · …".
+  // One-off is the implied default, so its label is left off.
+  const cleanLabel = inp.frequency !== 'oneoff'
+    ? `${FREQ_LABELS[inp.frequency]} ${CLEAN_LABELS[inp.cleanType]}`
+    : CLEAN_LABELS[inp.cleanType]
   return [
-    CLEAN_LABELS[inp.cleanType],
+    cleanLabel,
     rooms.length ? rooms.join(', ') : '',
     addOns.length ? `+ ${addOns.join(', ')}` : '',
-    inp.frequency !== 'oneoff' ? FREQ_LABELS[inp.frequency] : '',
   ].filter(Boolean).join(' · ')
 }
 
-// One line item passed to /quotes/new via the ?items= param.
-type CalcLineItem = { description: string; unit_price: number; tax_rate: number }
+// ─────────────────────────────────────────────────────────────────────────
+// Exterior services (window cleaning, washing, sealing). Priced per-unit with
+// editable rates (most exterior work "varies" by job), plus a master total
+// override. Separate model from the interior room/time engine above.
+// ─────────────────────────────────────────────────────────────────────────
+const round2 = (n: number) => Math.round(n * 100) / 100
 
-function pushToQuote(router: ReturnType<typeof useRouter>, items: CalcLineItem[], cleanType?: string) {
+type SoftWashSize = '' | 'small' | 'medium' | 'large' | 'xl'
+const SOFT_WASH_LABELS: Record<Exclude<SoftWashSize, ''>, string> = {
+  small: 'Small', medium: 'Medium', large: 'Large', xl: 'Extra large',
+}
+
+interface ExteriorInputs {
+  interiorWindows: boolean   // tick = also price interior windows on the same pane count
+  windowPanes: number
+  balustrades: number; flyScreens: number; tracks: number; hardWater: number
+  softWashSize: SoftWashSize
+  pressureHours: number
+  solarPanels: number; solarHeightAccess: boolean
+  epoxyDesc: string; epoxyPrice: number
+  concreteDesc: string; concretePrice: number
+  gstRegistered: boolean
+  overrideTotal: string   // master override — empty = use computed subtotal
+}
+
+// Editable rate card. Defaults seeded from Salt Air's quoted figures; the quoter
+// can tweak any of them on a given quote (balustrades/fly screens/pressure/solar
+// all "vary" in practice).
+interface ExteriorRates {
+  windowMinimum: number      // call-out floor, covers up to windowTierPanes panes per side
+  windowTierPanes: number    // panes per pricing tier
+  windowTierStep: number     // $ added per extra tier
+  balustrade: number; flyScreen: number; track: number; hardWater: number
+  softWash: Record<Exclude<SoftWashSize, ''>, number>
+  pressureHourly: number
+  solarPanel: number; solarHeightSurchargePct: number
+}
+
+const DEFAULT_EXTERIOR_RATES: ExteriorRates = {
+  windowMinimum: 200, windowTierPanes: 10, windowTierStep: 50,
+  balustrade: 12, flyScreen: 7, track: 15, hardWater: 30,
+  softWash: { small: 500, medium: 795, large: 1195, xl: 1395 },
+  pressureHourly: 160,
+  solarPanel: 12, solarHeightSurchargePct: 30,
+}
+
+const DEFAULT_EXTERIOR_INPUTS: ExteriorInputs = {
+  interiorWindows: false,
+  windowPanes: 0,
+  balustrades: 0, flyScreens: 0, tracks: 0, hardWater: 0,
+  softWashSize: '',
+  pressureHours: 0,
+  solarPanels: 0, solarHeightAccess: false,
+  epoxyDesc: '', epoxyPrice: 0,
+  concreteDesc: '', concretePrice: 0,
+  gstRegistered: false,
+  overrideTotal: '',
+}
+
+// Windows are priced per side: a call-out minimum up to the first tier of panes,
+// then +step for every further tier. Interior and exterior carry their own count.
+function windowSidePrice(panes: number, rates: ExteriorRates): number {
+  if (panes <= 0) return 0
+  const extraTiers = Math.ceil(Math.max(0, panes - rates.windowTierPanes) / rates.windowTierPanes)
+  return rates.windowMinimum + extraTiers * rates.windowTierStep
+}
+
+// `key` is stable per service (not per label) so manual description/price edits
+// in the summary survive input changes like pane-count tweaks. `internalNote`
+// is office/crew-only (e.g. the pane count) and never shown to the client.
+interface ExteriorItem { key: string; label: string; price: number; internalNote?: string; quantity?: number; unitPrice?: number; scopeDesc?: string }
+
+function exteriorResult(inp: ExteriorInputs, rates: ExteriorRates): { items: ExteriorItem[]; subtotal: number } {
+  const items: ExteriorItem[] = []
+  // One pane count. Exterior is always priced; ticking interior prices the same
+  // panes again (both sides of the glass).
+  const panes = inp.windowPanes
+  const extP = windowSidePrice(panes, rates)
+  // Pane counts are internal (the calculator counter) and never shown to the
+  // client, so the quote line omits them — just the service name.
+  if (extP > 0) items.push({ key: 'win-ext', label: `Exterior window cleaning`, price: extP, internalNote: `${panes} pane${panes > 1 ? 's' : ''}`, scopeDesc: EXTERIOR_SCOPE['win-ext'] })
+  if (inp.interiorWindows) {
+    const intP = windowSidePrice(panes, rates)
+    if (intP > 0) items.push({ key: 'win-int', label: `Interior window cleaning`, price: intP, internalNote: `${panes} pane${panes > 1 ? 's' : ''}`, scopeDesc: EXTERIOR_SCOPE['win-int'] })
+  }
+  if (inp.balustrades > 0) items.push({ key: 'balustrade', label: `Balustrade cleaning`, price: round2(inp.balustrades * rates.balustrade), quantity: inp.balustrades, unitPrice: rates.balustrade, scopeDesc: EXTERIOR_SCOPE['balustrade'] })
+  if (inp.flyScreens > 0) items.push({ key: 'flyscreen', label: `Fly screen cleaning`, price: round2(inp.flyScreens * rates.flyScreen), quantity: inp.flyScreens, unitPrice: rates.flyScreen, scopeDesc: EXTERIOR_SCOPE['flyscreen'] })
+  if (inp.tracks > 0) items.push({ key: 'track', label: `Window track cleaning`, price: round2(inp.tracks * rates.track), quantity: inp.tracks, unitPrice: rates.track, scopeDesc: EXTERIOR_SCOPE['track'] })
+  if (inp.hardWater > 0) items.push({ key: 'hardwater', label: `Hard water stain removal`, price: round2(inp.hardWater * rates.hardWater), quantity: inp.hardWater, unitPrice: rates.hardWater, scopeDesc: EXTERIOR_SCOPE['hardwater'] })
+  if (inp.softWashSize) items.push({ key: 'softwash', label: `Soft washing — ${SOFT_WASH_LABELS[inp.softWashSize]} home exterior`, price: rates.softWash[inp.softWashSize], scopeDesc: EXTERIOR_SCOPE['softwash'] })
+  if (inp.pressureHours > 0) items.push({ key: 'pressure', label: `Pressure cleaning (${inp.pressureHours} hr)`, price: round2(inp.pressureHours * rates.pressureHourly), scopeDesc: EXTERIOR_SCOPE['pressure'] })
+  if (inp.solarPanels > 0) {
+    const per = rates.solarPanel * (inp.solarHeightAccess ? 1 + rates.solarHeightSurchargePct / 100 : 1)
+    items.push({ key: 'solar', label: `Solar panel cleaning${inp.solarHeightAccess ? ' (height access)' : ''}`, price: round2(inp.solarPanels * per), quantity: inp.solarPanels, unitPrice: round2(per), scopeDesc: EXTERIOR_SCOPE['solar'] })
+  }
+  if (inp.epoxyPrice > 0) items.push({ key: 'epoxy', label: inp.epoxyDesc.trim() || 'Epoxy sealing', price: round2(inp.epoxyPrice) })
+  if (inp.concretePrice > 0) items.push({ key: 'concrete', label: inp.concreteDesc.trim() || 'Concrete sealing', price: round2(inp.concretePrice) })
+  return { items, subtotal: round2(items.reduce((s, i) => s + i.price, 0)) }
+}
+
+// One line item passed to /quotes/new via the ?items= param.
+type CalcLineItem = { description: string; unit_price: number; tax_rate: number; internal_note?: string; quantity?: number }
+
+function pushToQuote(router: ReturnType<typeof useRouter>, items: CalcLineItem[], cleanType?: string, frequency?: string, contactId?: string, source?: string) {
   const params = new URLSearchParams({ items: JSON.stringify(items) })
   if (cleanType && cleanType !== 'none') params.set('clean_type', cleanType)
+  if (frequency && frequency !== 'oneoff') params.set('clean_frequency', frequency)
+  if (contactId) params.set('contact_id', contactId)
+  if (source) params.set('source', source)
   router.push(`/quotes/new?${params.toString()}`)
 }
 
@@ -167,6 +285,144 @@ function Stepper({ label, value, min = 0, onChange }: { label: string; value: nu
   )
 }
 
+// Labelled number input — for larger counts (panes), hours, prices and the
+// editable exterior rates where a stepper would be tedious.
+function NumField({ label, value, onChange, prefix, step = 1, min = 0, width }: {
+  label: string; value: number; onChange: (v: number) => void; prefix?: string; step?: number; min?: number; width?: number
+}) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '3px 0' }}>
+      <span style={{ color: C.fg, fontSize: 13 }}>{label}</span>
+      <div style={{ display: 'flex', alignItems: 'center', border: `1px solid ${C.border}`, background: '#fff', paddingLeft: prefix ? 8 : 0 }}>
+        {prefix && <span style={{ color: C.muted, fontSize: 13 }}>{prefix}</span>}
+        <input type="number" min={min} step={step} value={value || ''} onChange={e => onChange(parseFloat(e.target.value) || 0)}
+          style={{ width: width ?? 72, border: 'none', outline: 'none', padding: '7px 8px', fontSize: 13, color: C.navy, textAlign: 'right', fontVariantNumeric: 'tabular-nums', background: 'transparent' }} />
+      </div>
+    </div>
+  )
+}
+
+// Big pane counter: −/+, type-in, and quick-add buttons. Used for exterior and
+// (when ticked on) interior window panes.
+function PaneCounter({ label, value, onChange, accent }: { label: string; value: number; onChange: (v: number) => void; accent?: boolean }) {
+  const set = (v: number) => onChange(Math.max(0, v))
+  return (
+    <div style={{ border: `1px solid ${accent ? 'rgba(118,165,143,0.4)' : C.border}`, background: accent ? 'rgba(118,165,143,0.05)' : '#fff', padding: '12px 14px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+        <span style={{ color: C.navy, fontSize: 12, fontWeight: 600, letterSpacing: '0.02em' }}>{label}</span>
+        <span style={{ color: C.muted, fontSize: 10 }}>panes</span>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <button onClick={() => set(value - 1)}
+          style={{ width: 38, height: 38, backgroundColor: 'rgba(44,62,80,0.06)', color: C.navy, border: `1px solid ${C.border}`, cursor: 'pointer', fontSize: 20, lineHeight: 1 }}
+          className="hover:opacity-70 transition-opacity">−</button>
+        <input type="number" min={0} value={value || ''} onChange={e => set(parseInt(e.target.value) || 0)}
+          style={{ flex: 1, textAlign: 'center', border: `1px solid ${C.border}`, padding: '8px', fontSize: 22, fontWeight: 600, color: C.navy, fontVariantNumeric: 'tabular-nums', outline: 'none', width: '100%', minWidth: 0 }} />
+        <button onClick={() => set(value + 1)}
+          style={{ width: 38, height: 38, backgroundColor: 'rgba(44,62,80,0.06)', color: C.navy, border: `1px solid ${C.border}`, cursor: 'pointer', fontSize: 20, lineHeight: 1 }}
+          className="hover:opacity-70 transition-opacity">+</button>
+      </div>
+      <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+        {[5, 10, 20].map(n => (
+          <button key={n} onClick={() => set(value + n)}
+            style={{ flex: 1, padding: '7px 0', border: `1px solid ${C.sage}`, background: '#fff', color: C.sage, fontSize: 12, fontWeight: 500, cursor: 'pointer' }}
+            className="hover:opacity-80 transition-opacity">+{n}</button>
+        ))}
+        <button onClick={() => set(0)}
+          style={{ padding: '7px 12px', border: `1px solid ${C.border}`, background: '#fff', color: C.muted, fontSize: 11, cursor: 'pointer' }}
+          className="hover:opacity-80 transition-opacity">Clear</button>
+      </div>
+    </div>
+  )
+}
+
+interface CalcContact { id: string; first_name: string; last_name: string | null; email: string | null; phone: string | null }
+
+// Client field for the top of the calculator: type to search existing clients,
+// or add a brand-new one inline (deferred — the contact is created when the
+// quote is generated). Mirrors ContactPicker's look.
+function ClientField({ contacts, selectedId, newName, onPickExisting, onAddNew, onClear }: {
+  contacts: CalcContact[]; selectedId: string; newName: string
+  onPickExisting: (id: string) => void; onAddNew: (name: string) => void; onClear: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const [query, setQuery] = useState('')
+  const wrapRef = useRef<HTMLDivElement>(null)
+  const selected = contacts.find(c => c.id === selectedId) ?? null
+  const nameOf = (c: CalcContact) => [c.first_name, c.last_name].filter(Boolean).join(' ')
+
+  useEffect(() => {
+    function onDown(e: MouseEvent) { if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false) }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [])
+
+  const q = query.trim().toLowerCase()
+  const filtered = q
+    ? contacts.filter(c => nameOf(c).toLowerCase().includes(q) || (c.email ?? '').toLowerCase().includes(q) || (c.phone ?? '').toLowerCase().includes(q))
+    : contacts
+  const exactMatch = contacts.some(c => nameOf(c).toLowerCase() === q)
+
+  // Chosen state (existing or pending-new) → compact chip with a change button.
+  if (!open && (selected || newName)) {
+    const label = selected ? nameOf(selected) : newName
+    const sub = selected ? [selected.email, selected.phone].filter(Boolean).join(' · ') : 'New client — will be created with the quote'
+    return (
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, border: `1px solid rgba(118,165,143,0.4)`, background: 'rgba(118,165,143,0.06)', padding: '9px 12px' }}>
+        <span style={{ width: 30, height: 30, borderRadius: '50%', background: 'rgba(118,165,143,0.15)', color: '#5d8c76', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 600, flexShrink: 0 }}>
+          {(label[0] ?? '?').toUpperCase()}
+        </span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span style={{ display: 'block', color: C.navy, fontSize: 13, fontWeight: 500 }} className="truncate">{label}</span>
+          <span style={{ display: 'block', color: C.muted, fontSize: 11 }} className="truncate">{sub}</span>
+        </span>
+        <button onClick={() => { onClear(); setQuery(''); setOpen(true) }}
+          style={{ border: 'none', background: 'none', color: C.sage, fontSize: 11, letterSpacing: '0.06em', cursor: 'pointer' }} className="uppercase hover:opacity-70">Change</button>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={wrapRef} style={{ position: 'relative' }}>
+      <div style={{ position: 'relative' }}>
+        <Search style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', width: 13, height: 13, color: C.muted, pointerEvents: 'none' }} />
+        <input autoFocus={open} value={query}
+          onChange={e => { setQuery(e.target.value); setOpen(true) }}
+          onFocus={() => setOpen(true)}
+          placeholder="Start typing a client name…"
+          style={{ width: '100%', border: `1px solid rgba(44,62,80,0.15)`, borderRadius: 0, padding: '9px 10px 9px 30px', fontSize: 13, color: C.fg, outline: 'none' }} />
+      </div>
+      {open && (
+        <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, zIndex: 30, marginTop: 2, background: '#fff', border: `1px solid ${C.border}`, boxShadow: '0 4px 20px rgba(44,62,80,0.12)', maxHeight: 280, overflowY: 'auto' }}>
+          {filtered.map(c => (
+            <button key={c.id} type="button" onClick={() => { onPickExisting(c.id); setOpen(false); setQuery('') }}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '9px 14px', background: 'transparent', border: 'none', borderBottom: `1px solid ${C.border}`, cursor: 'pointer', textAlign: 'left' }}
+              className="hover:bg-[#F5F0EB]">
+              <span style={{ width: 26, height: 26, borderRadius: '50%', background: 'rgba(118,165,143,0.15)', color: '#5d8c76', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, fontWeight: 600, flexShrink: 0 }}>
+                {(c.first_name[0] ?? '?').toUpperCase()}
+              </span>
+              <span style={{ minWidth: 0, flex: 1 }}>
+                <span style={{ display: 'block', color: C.navy, fontSize: 13 }} className="truncate">{nameOf(c)}</span>
+                {[c.email, c.phone].filter(Boolean).join(' · ') && <span style={{ display: 'block', color: C.muted, fontSize: 11 }} className="truncate">{[c.email, c.phone].filter(Boolean).join(' · ')}</span>}
+              </span>
+            </button>
+          ))}
+          {q && !exactMatch && (
+            <button type="button" onClick={() => { onAddNew(query.trim()); setOpen(false); setQuery('') }}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, padding: '11px 14px', background: 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', color: '#5d8c76', fontSize: 13, fontWeight: 500 }}
+              className="hover:bg-[#F5F0EB]">
+              <Plus style={{ width: 14, height: 14 }} />Add “{query.trim()}” as a new client
+            </button>
+          )}
+          {filtered.length === 0 && !q && (
+            <div style={{ padding: '14px', color: C.muted, fontSize: 12, textAlign: 'center' }}>No clients yet — type a name to add one.</div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
   return (
     <button onClick={() => onChange(!value)}
@@ -181,10 +437,10 @@ function Toggle({ label, value, onChange }: { label: string; value: boolean; onC
 }
 
 const GRID_COLS: Record<number, string> = {
-  2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4',
+  2: 'grid-cols-2', 3: 'grid-cols-3', 4: 'grid-cols-4', 5: 'grid-cols-5',
 }
 const GRID_COLS_SM: Record<number, string> = {
-  2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4',
+  2: 'sm:grid-cols-2', 3: 'sm:grid-cols-3', 4: 'sm:grid-cols-4', 5: 'sm:grid-cols-5',
 }
 
 function Segmented<T extends string>({ options, value, onChange, cols, mobileCols }: { options: [T, string][]; value: T; onChange: (v: T) => void; cols: number; mobileCols?: number }) {
@@ -224,7 +480,14 @@ function useProperties() {
   const active = properties.find(p => p.id === activeId) ?? properties[0]
   const inp = active.inp
   const set = <K extends keyof Inputs>(key: K, val: Inputs[K]) =>
-    setProperties(prev => prev.map(p => p.id === active.id ? { ...p, inp: { ...p.inp, [key]: val } } : p))
+    setProperties(prev => prev.map(p => {
+      if (p.id !== active.id) return p
+      const inp = { ...p.inp, [key]: val }
+      // Changing the clean type re-applies the buffer's per-type default (still
+      // overridable afterwards via the Extras toggle).
+      if (key === 'cleanType') inp.unseenBuffer = bufferDefaultFor(val as CleanType)
+      return { ...p, inp }
+    }))
   const results = useMemo(() => properties.map(p => calcResult(p.inp)), [properties])
   const activeIndex = Math.max(0, properties.findIndex(p => p.id === active.id))
   const r = results[activeIndex]
@@ -323,16 +586,52 @@ function RoomInputCards({ inp, set }: { inp: Inputs; set: <K extends keyof Input
         <div style={{ marginTop: 4 }}>
           <Stepper label="Linen service — $25 / bed" value={inp.linenBeds} onChange={v => set('linenBeds', v)} />
         </div>
+        <div style={{ marginTop: 8 }}>
+          <Toggle label="Unseen property buffer (+15%) — internal, not shown to client" value={inp.unseenBuffer} onChange={v => set('unseenBuffer', v)} />
+        </div>
       </Card>
     </>
   )
 }
 
-export function QuoteCalculator() {
+type ExtService = 'windows' | 'softwash' | 'pressure' | 'solar' | 'epoxy' | 'sealing'
+
+export function QuoteCalculator({ contacts = [], orgId }: { contacts?: CalcContact[]; orgId?: string }) {
   const router = useRouter()
-  const [tab, setTab] = useState<'calculator' | 'hourly'>('calculator')
+  const supabase = useMemo(() => createClient(), [])
+  // Interior tab = the original room/time calculator; keys kept for back-compat.
+  const [tab, setTab] = useState<'calculator' | 'hourly' | 'exterior'>('calculator')
   const [showBreakdown, setShowBreakdown] = useState(false)
   const [showHourlyBreakdown, setShowHourlyBreakdown] = useState(false)
+
+  // Client chosen at the top — either an existing contact id, or a pending new
+  // name (the contact is created when the quote is generated).
+  const [clientId, setClientId] = useState('')
+  const [newClientName, setNewClientName] = useState('')
+
+  // Exterior tab: per-unit service pricing with editable rates + total override.
+  const [ext, setExt] = useState<ExteriorInputs>(DEFAULT_EXTERIOR_INPUTS)
+  const [extRates, setExtRates] = useState<ExteriorRates>(DEFAULT_EXTERIOR_RATES)
+  const [extService, setExtService] = useState<ExtService>('windows')
+  const [showExtRates, setShowExtRates] = useState(false)
+  const [extIncludeInterior, setExtIncludeInterior] = useState(false)
+  const [extLineEdits, setExtLineEdits] = useState<Record<string, { description?: string; price?: number }>>({})
+  const setExtField = <K extends keyof ExteriorInputs>(key: K, val: ExteriorInputs[K]) => setExt(prev => ({ ...prev, [key]: val }))
+  const setRate = <K extends keyof ExteriorRates>(key: K, val: ExteriorRates[K]) => setExtRates(prev => ({ ...prev, [key]: val }))
+
+  // Resolves the chosen client to a contact id, creating the contact first when
+  // a brand-new name was typed. Returns undefined when no client was chosen (the
+  // quote builder will then ask for one).
+  async function resolveContactId(): Promise<string | undefined> {
+    if (clientId) return clientId
+    const name = newClientName.trim()
+    if (!name || !orgId) return undefined
+    const [first, ...rest] = name.split(/\s+/)
+    const { data } = await supabase.from('contacts')
+      .insert({ org_id: orgId, first_name: first, last_name: rest.join(' ') || null, status: 'lead', source: 'quote' })
+      .select('id').single()
+    return data?.id
+  }
 
   // Calculator tab: room-based pricing (labour + overhead ÷ margin).
   const calc = useProperties()
@@ -365,29 +664,58 @@ export function QuoteCalculator() {
   const hourlyR = hourlySet.results[hourlyActiveIndex]
   const hourlyActivePrice = hourlyPrices[hourlyActiveIndex]
 
-  function createQuoteFromCalc() {
-    const items: CalcLineItem[] = properties
+  // Exterior tab totals (respecting per-line edits + the optional master override).
+  const extRes = useMemo(() => exteriorResult(ext, extRates), [ext, extRates])
+  // Per-line manual edits in the summary (editable description + amendable
+  // price), keyed by the stable service key so they survive input changes.
+  const extItems = extRes.items.map(it => ({
+    key: it.key,
+    description: extLineEdits[it.key]?.description ?? it.label,
+    price: extLineEdits[it.key]?.price ?? it.price,
+    internalNote: it.internalNote,
+    quantity: it.quantity,
+    unitPrice: it.unitPrice,
+    scopeDesc: it.scopeDesc,
+  }))
+  const editExtLine = (key: string, patch: { description?: string; price?: number }) =>
+    setExtLineEdits(prev => ({ ...prev, [key]: { ...prev[key], ...patch } }))
+  const extComputedSubtotal = round2(extItems.reduce((s, i) => s + i.price, 0))
+  const extOverride = ext.overrideTotal.trim() === '' ? null : Math.max(0, parseFloat(ext.overrideTotal) || 0)
+  const extOverridden = extOverride !== null
+  const extSubtotal = extOverride ?? extComputedSubtotal     // ex GST
+  const extGst = ext.gstRegistered ? round2(extSubtotal * 0.1) : 0
+  const extTotalInc = round2(extSubtotal + extGst)
+
+  // Interior Calculator-tab line items — shared by its own create-quote and the
+  // Exterior tab's "include interior clean" option (one combined quote).
+  function interiorCalcItems(): CalcLineItem[] {
+    return properties
       .map((p, i) => ({
         description: multi ? `${p.label} — ${describeProperty(p.inp)}` : describeProperty(p.inp),
         unit_price: Math.round(results[i].grandTotal * 100) / 100,
         tax_rate: p.inp.gstRegistered ? 10 : 0,
       }))
       .filter(it => it.unit_price > 0)
+  }
+
+  async function createQuoteFromCalc() {
+    const items = interiorCalcItems()
     if (items.length === 0) return
     // Carry a scope only when every property shares one clean type; a mixed set
     // has no single scope, so the user picks it in the builder.
     const types = new Set(properties.map(p => p.inp.cleanType))
     const sharedType = types.size === 1 ? properties[0].inp.cleanType : undefined
-    pushToQuote(router, items, sharedType)
+    const freqs = new Set(properties.map(p => p.inp.frequency))
+    const sharedFreq = freqs.size === 1 ? properties[0].inp.frequency : undefined
+    pushToQuote(router, items, sharedType, sharedFreq, await resolveContactId())
   }
 
-  function createHourlyQuote() {
+  async function createHourlyQuote() {
     const items: CalcLineItem[] = hourlySet.properties
       .map((p, i) => {
-        const hrs = hourlySet.results[i].totalHours
         const label = hourlySet.multi ? `${p.label} — ` : ''
         return {
-          description: `${label}${describeProperty(p.inp)} (${hrs.toFixed(2)} hrs @ ${fmt(hourlyRate)}/hr)`,
+          description: `${label}${describeProperty(p.inp)}`,
           unit_price: hourlyPrices[i],
           tax_rate: p.inp.gstRegistered ? 10 : 0,
         }
@@ -396,7 +724,32 @@ export function QuoteCalculator() {
     if (items.length === 0) return
     const types = new Set(hourlySet.properties.map(p => p.inp.cleanType))
     const sharedType = types.size === 1 ? hourlySet.properties[0].inp.cleanType : undefined
-    pushToQuote(router, items, sharedType)
+    const freqs = new Set(hourlySet.properties.map(p => p.inp.frequency))
+    const sharedFreq = freqs.size === 1 ? hourlySet.properties[0].inp.frequency : undefined
+    pushToQuote(router, items, sharedType, sharedFreq, await resolveContactId())
+  }
+
+  async function createExteriorQuote() {
+    // When overridden, collapse to a single summary line at the override price —
+    // otherwise send each service as its own itemised line.
+    let items: CalcLineItem[]
+    if (extOverridden) {
+      const summary = extItems.map(i => i.description).join(', ')
+      items = [{ description: summary ? `Exterior cleaning — ${summary}` : 'Exterior cleaning', unit_price: extSubtotal, tax_rate: ext.gstRegistered ? 10 : 0 }]
+    } else {
+      items = extItems.map(i => ({
+        description: i.scopeDesc ? `${i.description}\n${i.scopeDesc}` : i.description,
+        unit_price: i.quantity && i.quantity > 1 && i.unitPrice ? i.unitPrice : i.price,
+        tax_rate: ext.gstRegistered ? 10 : 0,
+        internal_note: i.internalNote,
+        ...(i.quantity && i.quantity > 1 ? { quantity: i.quantity } : {}),
+      }))
+    }
+    // Fold in the interior Calculator-tab clean for one combined quote.
+    if (extIncludeInterior) items = [...interiorCalcItems(), ...items]
+    items = items.filter(it => it.unit_price > 0)
+    if (items.length === 0) return
+    pushToQuote(router, items, undefined, undefined, await resolveContactId(), 'exterior')
   }
 
   const priceCard = (
@@ -459,9 +812,23 @@ export function QuoteCalculator() {
           </div>
         </div>
 
-        {/* Tabs */}
+        {/* Client details */}
+        <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: '16px 18px', marginBottom: 16 }}>
+          <p style={{ color: C.muted, fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 10 }}>Client details</p>
+          <ClientField
+            contacts={contacts}
+            selectedId={clientId}
+            newName={newClientName}
+            onPickExisting={(id) => { setClientId(id); setNewClientName('') }}
+            onAddNew={(name) => { setNewClientName(name); setClientId('') }}
+            onClear={() => { setClientId(''); setNewClientName('') }}
+          />
+        </div>
+
+        {/* Select service */}
+        <p style={{ color: C.muted, fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 8 }}>Select service</p>
         <div style={{ display: 'flex', borderBottom: `1px solid ${C.border}`, marginBottom: 20 }}>
-          {([['calculator', 'Calculator'], ['hourly', 'Hourly Rate']] as const).map(([val, label]) => (
+          {([['calculator', 'Interior'], ['exterior', 'Exterior'], ['hourly', 'Hourly Rate']] as const).map(([val, label]) => (
             <button key={val} onClick={() => setTab(val)}
               style={{ padding: '8px 16px', fontSize: 11, letterSpacing: '0.08em', border: 'none', borderBottom: tab === val ? `2px solid ${C.navy}` : '2px solid transparent', color: tab === val ? C.navy : C.muted, background: 'none', cursor: 'pointer', marginBottom: -1 }}
               className="uppercase">
@@ -627,17 +994,208 @@ export function QuoteCalculator() {
             </div>
           </div>
         )}
+        {tab === 'exterior' && (
+          <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_360px] gap-5 items-start">
+            {/* Inputs */}
+            <div className="space-y-3">
+              {/* Service sub-tabs — pick a service, add several to one quote */}
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {([['windows', 'Windows'], ['softwash', 'Soft Wash'], ['pressure', 'Pressure'], ['solar', 'Solar'], ['epoxy', 'Epoxy'], ['sealing', 'Sealing']] as [ExtService, string][]).map(([val, label]) => {
+                  const on = extService === val
+                  return (
+                    <button key={val} onClick={() => setExtService(val)}
+                      style={{ padding: '7px 14px', fontSize: 11, letterSpacing: '0.04em', border: `1px solid ${on ? C.sage : C.border}`, background: on ? C.sage : '#fff', color: on ? '#fff' : C.muted, cursor: 'pointer' }}
+                      className="hover:opacity-90 transition-opacity">{label}</button>
+                  )
+                })}
+              </div>
+
+              {extService === 'windows' && (
+                <Card title="Window Cleaning">
+                  <PaneCounter label="Window panes" value={ext.windowPanes} onChange={v => setExtField('windowPanes', v)} accent />
+                  <p style={{ color: C.muted, fontSize: 10, marginTop: 6 }}>
+                    {fmt(extRates.windowMinimum)} min up to {extRates.windowTierPanes} panes, +{fmt(extRates.windowTierStep)} per extra {extRates.windowTierPanes}. Exterior is always included.
+                  </p>
+                  <div style={{ marginTop: 10 }}>
+                    <Toggle label="Also clean interior windows (same panes)" value={ext.interiorWindows}
+                      onChange={v => setExtField('interiorWindows', v)} />
+                  </div>
+                  <SubLabel>Other window services</SubLabel>
+                  <Stepper label={`Balustrades — ${fmt(extRates.balustrade)} ea`} value={ext.balustrades} onChange={v => setExtField('balustrades', v)} />
+                  <Stepper label={`Fly screens — ${fmt(extRates.flyScreen)} ea`} value={ext.flyScreens} onChange={v => setExtField('flyScreens', v)} />
+                  <Stepper label={`Window tracks — ${fmt(extRates.track)} ea`} value={ext.tracks} onChange={v => setExtField('tracks', v)} />
+                  <Stepper label={`Hard water stain removal — ${fmt(extRates.hardWater)} ea`} value={ext.hardWater} onChange={v => setExtField('hardWater', v)} />
+                </Card>
+              )}
+
+              {extService === 'softwash' && (
+                <Card title="Soft Washing">
+                  <Segmented cols={5} mobileCols={3} value={ext.softWashSize}
+                    onChange={(v: SoftWashSize) => setExtField('softWashSize', v)}
+                    options={[['', 'None'], ['small', 'Small'], ['medium', 'Medium'], ['large', 'Large'], ['xl', 'Extra large']]} />
+                  {ext.softWashSize && (
+                    <p style={{ color: C.sage, fontSize: 12, marginTop: 8 }}>{SOFT_WASH_LABELS[ext.softWashSize]} — {fmt(extRates.softWash[ext.softWashSize])}</p>
+                  )}
+                  <p style={{ color: C.muted, fontSize: 10, marginTop: 8 }}>Priced by property size.</p>
+                </Card>
+              )}
+
+              {extService === 'pressure' && (
+                <Card title="Pressure Cleaning">
+                  <NumField label={`Hours (${fmt(extRates.pressureHourly)}/hr)`} value={ext.pressureHours} step={0.5} onChange={v => setExtField('pressureHours', v)} />
+                  {ext.pressureHours > 0 && <p style={{ color: C.sage, fontSize: 12, marginTop: 8 }}>{ext.pressureHours} hr × {fmt(extRates.pressureHourly)} = {fmt(round2(ext.pressureHours * extRates.pressureHourly))}</p>}
+                </Card>
+              )}
+
+              {extService === 'solar' && (
+                <Card title="Solar Panel Cleaning">
+                  <Stepper label={`Solar panels — ${fmt(extRates.solarPanel)} ea`} value={ext.solarPanels} onChange={v => setExtField('solarPanels', v)} />
+                  <div style={{ marginTop: 8 }}>
+                    <Toggle label={`Height access (+${extRates.solarHeightSurchargePct}%)`} value={ext.solarHeightAccess} onChange={v => setExtField('solarHeightAccess', v)} />
+                  </div>
+                </Card>
+              )}
+
+              {extService === 'epoxy' && (
+                <Card title="Epoxy Sealing (manual price)">
+                  <input value={ext.epoxyDesc} onChange={e => setExtField('epoxyDesc', e.target.value)} placeholder="Epoxy sealing — describe scope"
+                    style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: 0, padding: '8px 10px', fontSize: 13, color: C.fg }} />
+                  <NumField label="Epoxy sealing price" value={ext.epoxyPrice} prefix="$" width={90} onChange={v => setExtField('epoxyPrice', v)} />
+                </Card>
+              )}
+
+              {extService === 'sealing' && (
+                <Card title="Concrete Sealing (manual price)">
+                  <input value={ext.concreteDesc} onChange={e => setExtField('concreteDesc', e.target.value)} placeholder="Concrete sealing — describe scope"
+                    style={{ width: '100%', border: `1px solid ${C.border}`, borderRadius: 0, padding: '8px 10px', fontSize: 13, color: C.fg }} />
+                  <NumField label="Concrete sealing price" value={ext.concretePrice} prefix="$" width={90} onChange={v => setExtField('concretePrice', v)} />
+                </Card>
+              )}
+
+              <Card title="GST">
+                <Toggle label="GST registered (+10%)" value={ext.gstRegistered} onChange={v => setExtField('gstRegistered', v)} />
+              </Card>
+
+              <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, borderRadius: 0, padding: '16px 18px' }}>
+                <button onClick={() => setShowExtRates(v => !v)}
+                  style={{ width: '100%', background: 'none', border: 'none', color: C.muted, fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <ChevronDown style={{ width: 13, height: 13, transform: showExtRates ? 'none' : 'rotate(-90deg)', transition: 'transform 0.2s' }} />
+                  Edit rates
+                </button>
+                {showExtRates && (
+                  <div style={{ marginTop: 10 }}>
+                    <SubLabel>Windows</SubLabel>
+                    <NumField label="Call-out minimum" value={extRates.windowMinimum} prefix="$" width={80} onChange={v => setRate('windowMinimum', v)} />
+                    <NumField label="Panes per tier" value={extRates.windowTierPanes} onChange={v => setRate('windowTierPanes', v)} />
+                    <NumField label="$ per extra tier" value={extRates.windowTierStep} prefix="$" width={80} onChange={v => setRate('windowTierStep', v)} />
+                    <NumField label="Balustrade (ea)" value={extRates.balustrade} prefix="$" width={80} onChange={v => setRate('balustrade', v)} />
+                    <NumField label="Fly screen (ea)" value={extRates.flyScreen} prefix="$" width={80} onChange={v => setRate('flyScreen', v)} />
+                    <NumField label="Track (ea)" value={extRates.track} prefix="$" width={80} onChange={v => setRate('track', v)} />
+                    <NumField label="Hard water (ea)" value={extRates.hardWater} prefix="$" width={80} onChange={v => setRate('hardWater', v)} />
+                    <SubLabel>Soft washing</SubLabel>
+                    <NumField label="Small" value={extRates.softWash.small} prefix="$" width={90} onChange={v => setRate('softWash', { ...extRates.softWash, small: v })} />
+                    <NumField label="Medium" value={extRates.softWash.medium} prefix="$" width={90} onChange={v => setRate('softWash', { ...extRates.softWash, medium: v })} />
+                    <NumField label="Large" value={extRates.softWash.large} prefix="$" width={90} onChange={v => setRate('softWash', { ...extRates.softWash, large: v })} />
+                    <NumField label="Extra large" value={extRates.softWash.xl} prefix="$" width={90} onChange={v => setRate('softWash', { ...extRates.softWash, xl: v })} />
+                    <SubLabel>Pressure & solar</SubLabel>
+                    <NumField label="Pressure ($/hr)" value={extRates.pressureHourly} prefix="$" width={80} onChange={v => setRate('pressureHourly', v)} />
+                    <NumField label="Solar panel (ea)" value={extRates.solarPanel} prefix="$" width={80} onChange={v => setRate('solarPanel', v)} />
+                    <NumField label="Height access (%)" value={extRates.solarHeightSurchargePct} onChange={v => setRate('solarHeightSurchargePct', v)} />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Price + override (sticky on desktop) */}
+            <div className="lg:sticky lg:top-6 space-y-4">
+              <div style={{ backgroundColor: '#fff', border: `1px solid rgba(118,165,143,0.35)`, borderTop: `3px solid ${C.sage}`, borderRadius: 0, padding: 20 }}>
+                <p style={{ color: C.muted, fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 14 }}>Exterior Quote</p>
+                <div>
+                  {extItems.length === 0 ? (
+                    <p style={{ color: C.muted, fontSize: 12, padding: '8px 0' }}>Add services on the left to build the quote.</p>
+                  ) : (
+                    extItems.map(it => (
+                      <div key={it.key} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <textarea value={it.description} onChange={e => editExtLine(it.key, { description: e.target.value })} rows={2}
+                            style={{ flex: 1, border: `1px solid ${C.border}`, borderRadius: 0, padding: '6px 8px', fontSize: 12, color: C.fg, lineHeight: 1.4, resize: 'vertical', outline: 'none' }} />
+                          {it.quantity && it.quantity > 1 && (
+                            <span style={{ color: C.sage, fontSize: 11, fontWeight: 600, flexShrink: 0 }}>×{it.quantity}</span>
+                          )}
+                        </div>
+                        {it.scopeDesc && (
+                          <p style={{ color: C.muted, fontSize: 10, lineHeight: 1.4, marginTop: 4, paddingLeft: 2, fontStyle: 'italic' }}>{it.scopeDesc}</p>
+                        )}
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
+                          <span style={{ color: C.muted, fontSize: 11 }}>$</span>
+                          <input type="number" min={0} step="0.01" value={it.price} onChange={e => editExtLine(it.key, { price: Math.max(0, parseFloat(e.target.value) || 0) })}
+                            style={{ width: 92, textAlign: 'right', border: `1px solid ${C.border}`, borderRadius: 0, padding: '5px 8px', fontSize: 13, color: C.navy, fontVariantNumeric: 'tabular-nums', outline: 'none' }} />
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
+                {/* Master total override */}
+                <div style={{ marginTop: 12, borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
+                  <label style={{ color: C.muted, fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>Override total (ex. GST)</label>
+                  <div style={{ display: 'flex', alignItems: 'center', border: `1px solid ${extOverridden ? C.sage : C.border}`, background: '#fff', paddingLeft: 10 }}>
+                    <span style={{ color: C.muted, fontSize: 14 }}>$</span>
+                    <input type="number" min={0} step="0.01" value={ext.overrideTotal} onChange={e => setExtField('overrideTotal', e.target.value)}
+                      placeholder={extComputedSubtotal.toFixed(2)}
+                      style={{ width: '100%', border: 'none', outline: 'none', padding: '9px 10px', fontSize: 14, color: C.navy, fontVariantNumeric: 'tabular-nums', background: 'transparent' }} />
+                    {extOverridden && (
+                      <button onClick={() => setExtField('overrideTotal', '')} title="Clear override"
+                        style={{ border: 'none', background: 'none', color: C.muted, cursor: 'pointer', fontSize: 16, padding: '0 10px' }}>×</button>
+                    )}
+                  </div>
+                  <p style={{ color: C.muted, fontSize: 10, marginTop: 4 }}>
+                    {extOverridden ? 'Overriding the calculated total — quote goes out as one summary line.' : `Leave blank to use the calculated ${fmt(extComputedSubtotal)}.`}
+                  </p>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: `1px solid ${C.border}`, paddingTop: 12, marginTop: 8 }}>
+                  <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total (ex. GST)</span>
+                  <span style={{ fontFamily: C.serif, color: C.sage, fontSize: 34, fontWeight: 400 }}>{fmt(extSubtotal)}</span>
+                </div>
+                {ext.gstRegistered && (
+                  <>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 12, color: C.muted }}>
+                      <span>GST (10%)</span><span>{fmt(extGst)}</span>
+                    </div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
+                      <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total inc. GST</span>
+                      <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 28, fontWeight: 400 }}>{fmt(extTotalInc)}</span>
+                    </div>
+                  </>
+                )}
+
+                {interiorCalcItems().length > 0 && (
+                  <div style={{ marginTop: 14 }}>
+                    <Toggle label="Also include interior clean (Calculator tab)" value={extIncludeInterior} onChange={setExtIncludeInterior} />
+                  </div>
+                )}
+
+                <button onClick={createExteriorQuote}
+                  style={{ marginTop: 16, width: '100%', backgroundColor: C.navy, color: '#fff', border: 'none', borderRadius: 0, padding: '12px 16px', fontSize: 11, letterSpacing: '0.1em', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                  className="uppercase hover:opacity-90 transition-opacity">
+                  <FileText style={{ width: 14, height: 14 }} />Create quote from this
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Mobile pinned price bar (sits above the bottom nav) */}
       <div className="flex lg:hidden" style={{ position: 'fixed', left: 0, right: 0, bottom: 64, zIndex: 40, backgroundColor: '#fff', borderTop: `1px solid ${C.border}`, boxShadow: '0 -4px 16px rgba(44,62,80,0.08)', padding: '10px 16px', alignItems: 'center', gap: 12 }}>
         <div style={{ lineHeight: 1.1 }}>
-          <div style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Total{(tab === 'calculator' ? anyGst : hourlyAnyGst) ? ' inc. GST' : ' ex. GST'}</div>
+          <div style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Total{(tab === 'calculator' ? anyGst : tab === 'hourly' ? hourlyAnyGst : ext.gstRegistered) ? ' inc. GST' : ' ex. GST'}</div>
           <div style={{ fontFamily: C.serif, color: C.sage, fontSize: 24, fontWeight: 400 }}>
-            {tab === 'calculator' ? fmt(anyGst ? combinedInc : combinedEx) : fmt(hourlyAnyGst ? hourlyCombinedInc : hourlyCombinedEx)}
+            {tab === 'calculator' ? fmt(anyGst ? combinedInc : combinedEx) : tab === 'hourly' ? fmt(hourlyAnyGst ? hourlyCombinedInc : hourlyCombinedEx) : fmt(ext.gstRegistered ? extTotalInc : extSubtotal)}
           </div>
         </div>
-        <button onClick={tab === 'calculator' ? createQuoteFromCalc : createHourlyQuote}
+        <button onClick={tab === 'calculator' ? createQuoteFromCalc : tab === 'hourly' ? createHourlyQuote : createExteriorQuote}
           style={{ marginLeft: 'auto', backgroundColor: C.navy, color: '#fff', border: 'none', borderRadius: 0, padding: '11px 16px', fontSize: 11, letterSpacing: '0.08em', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}
           className="uppercase">
           <FileText style={{ width: 13, height: 13 }} />Create quote

@@ -22,8 +22,11 @@ interface LineItem { description: string; quantity: number; unit_price: number; 
 //                                /api/jobs/log-clean (Airbnb, no cadence)
 // Everything else (one-off/quoted jobs) is unaffected and still goes through
 // the manual flow in /api/jobs/[jobId]/invoice.
-export async function POST(_req: Request, { params }: { params: Promise<{ jobId: string }> }) {
+export async function POST(req: Request, { params }: { params: Promise<{ jobId: string }> }) {
   const { jobId } = await params
+  // `force` lets the UI invoice+send ANY completed job in one tap (not just
+  // recurring/auto-invoicing ones). Body is optional, so parse defensively.
+  const force = await req.json().then((b: { force?: boolean }) => b?.force === true).catch(() => false)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
@@ -40,7 +43,7 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
     .eq('org_id', profile.org_id)
     .single()
   if (!job) return NextResponse.json({ error: 'Job not found' }, { status: 404 })
-  if (!job.service_agreement_id && !job.auto_invoice) return NextResponse.json({ skipped: 'Not an auto-invoicing job' })
+  if (!force && !job.service_agreement_id && !job.auto_invoice) return NextResponse.json({ skipped: 'Not an auto-invoicing job' })
   if (job.invoice_id) return NextResponse.json({ skipped: 'Job already invoiced', id: job.invoice_id })
 
   let lineItems: LineItem[] = []

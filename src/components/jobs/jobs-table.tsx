@@ -9,7 +9,7 @@ import { formatDate, formatTime } from '@/lib/format'
 import { Search, Plus, MapPin, Calendar, Briefcase, ChevronRight } from 'lucide-react'
 
 const STATUS_STYLE: Record<string, { bg: string; color: string; border: string; dot: string }> = {
-  draft:       { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)',    dot: '#8A9BA6' },
+  draft:       { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)',    dot: '#74808B' },
   scheduled:   { bg: 'rgba(37,99,235,0.07)',   color: '#2563eb', border: 'rgba(37,99,235,0.18)',   dot: '#2563eb' },
   in_progress: { bg: 'rgba(217,119,6,0.08)',   color: '#b45309', border: 'rgba(217,119,6,0.2)',    dot: '#f59e0b' },
   completed:   { bg: 'rgba(118,165,143,0.10)', color: '#5d8c76', border: 'rgba(118,165,143,0.28)', dot: '#76A58F' },
@@ -94,7 +94,7 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
         <div>
           <p style={{ color: '#76A58F', letterSpacing: '0.2em' }} className="text-[10px] uppercase mb-1">Operations</p>
           <h1 style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50' }} className="text-3xl font-light">Jobs</h1>
-          <p style={{ color: '#8A9BA6' }} className="text-xs mt-1">
+          <p style={{ color: '#74808B' }} className="text-xs mt-1">
             {filteredJobs.length} total
             {(total ?? 0) > jobs.length && <> · showing most recent {jobs.length}</>}
           </p>
@@ -117,11 +117,11 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
               onClick={() => updateFilter('status', item.value === 'all' ? null : item.value)}
               style={active
                 ? { backgroundColor: st?.bg ?? 'rgba(44,62,80,0.08)', color: st?.color ?? '#2C3E50', border: `1px solid ${st?.border ?? 'rgba(44,62,80,0.2)'}` }
-                : { backgroundColor: '#fff', color: '#8A9BA6', border: '1px solid rgba(44,62,80,0.1)' }
+                : { backgroundColor: '#fff', color: '#74808B', border: '1px solid rgba(44,62,80,0.1)' }
               }
               className="flex items-center gap-1.5 px-3 py-1 text-[10px] uppercase tracking-[0.08em] font-normal transition-all hover:opacity-80"
             >
-              {st && <span style={{ backgroundColor: active ? st.dot : '#8A9BA6', width: 5, height: 5, borderRadius: '50%', display: 'inline-block' }} />}
+              {st && <span style={{ backgroundColor: active ? st.dot : '#74808B', width: 5, height: 5, borderRadius: '50%', display: 'inline-block' }} />}
               {item.label}
               <span style={{ opacity: 0.6 }} className="text-[9px]">({item.count})</span>
             </button>
@@ -132,13 +132,13 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
       {/* Search + team filter */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="relative flex-1 min-w-48 max-w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: '#8A9BA6' }} />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: '#74808B' }} />
           <Input
             placeholder="Search jobs..."
             value={search}
             onChange={e => setSearch(e.target.value)}
             style={{ backgroundColor: '#fff', border: '1px solid rgba(44,62,80,0.15)', color: '#1C2A35' }}
-            className="pl-9 placeholder:text-[#8A9BA6]"
+            className="pl-9 placeholder:text-[#74808B]"
           />
         </div>
         <Select value={filters.assigned ?? 'all'} onValueChange={v => updateFilter('assigned', v)}>
@@ -153,7 +153,7 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
           </SelectContent>
         </Select>
         {(filters.status || filters.assigned || search) && (
-          <button style={{ color: '#8A9BA6' }} className="text-xs hover:text-[#2C3E50] transition-colors px-2"
+          <button style={{ color: '#74808B' }} className="text-xs hover:text-[#2C3E50] transition-colors px-2"
             onClick={() => { setSearch(''); startTransition(() => router.push(pathname)) }}>
             Clear
           </button>
@@ -165,7 +165,7 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
         {filteredJobs.length === 0 ? (
           <div style={{ border: '1px solid rgba(44,62,80,0.1)', backgroundColor: '#fff' }} className="flex flex-col items-center justify-center py-20 gap-3">
             <Briefcase className="w-8 h-8" style={{ color: 'rgba(44,62,80,0.12)' }} />
-            <p style={{ color: '#8A9BA6' }} className="text-xs">No jobs found</p>
+            <p style={{ color: '#74808B' }} className="text-xs">No jobs found</p>
             <Link href="/jobs/new">
               <button style={{ color: '#76A58F', letterSpacing: '0.1em' }} className="text-[10px] uppercase hover:opacity-70 transition-opacity mt-1">
                 Create first job →
@@ -196,7 +196,7 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
               {/* Job info */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
-                  <span style={{ color: '#8A9BA6', fontFamily: 'monospace', fontSize: '11px' }}>{job.job_number}</span>
+                  <span style={{ color: '#74808B', fontFamily: 'monospace', fontSize: '11px' }}>{job.job_number}</span>
                   {job.job_type === 'recurring' && (
                     <span style={{ color: '#76A58F', fontSize: '9px', letterSpacing: '0.1em', border: '1px solid rgba(118,165,143,0.3)', padding: '1px 6px' }} className="uppercase">Recurring</span>
                   )}
@@ -205,7 +205,7 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
                   {job.title}
                 </p>
                 {contact && (
-                  <p style={{ color: '#8A9BA6', fontSize: '12px', marginTop: 2 }}>
+                  <p style={{ color: '#74808B', fontSize: '12px', marginTop: 2 }}>
                     {contact.first_name} {contact.last_name}
                   </p>
                 )}
@@ -215,10 +215,10 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
               {job.scheduled_start && (
                 <div className="hidden md:flex flex-col items-end text-right shrink-0 gap-0.5">
                   <div className="flex items-center gap-1.5" style={{ color: '#4A5A65', fontSize: '12px' }}>
-                    <Calendar className="w-3 h-3" style={{ color: '#8A9BA6' }} />
+                    <Calendar className="w-3 h-3" style={{ color: '#74808B' }} />
                     {formatDate(job.scheduled_start)}
                   </div>
-                  <span style={{ color: '#8A9BA6', fontSize: '11px' }}>
+                  <span style={{ color: '#74808B', fontSize: '11px' }}>
                     {formatTime(job.scheduled_start)}{job.scheduled_end && ` – ${formatTime(job.scheduled_end)}`}
                   </span>
                 </div>
@@ -226,7 +226,7 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
 
               {/* Location */}
               {property && (
-                <div className="hidden lg:flex items-center gap-1.5 shrink-0 max-w-40" style={{ color: '#8A9BA6', fontSize: '12px' }}>
+                <div className="hidden lg:flex items-center gap-1.5 shrink-0 max-w-40" style={{ color: '#74808B', fontSize: '12px' }}>
                   <MapPin className="w-3 h-3 shrink-0" />
                   <span className="truncate">{property.suburb}, {property.state}</span>
                 </div>
@@ -256,7 +256,7 @@ export function JobsTable({ jobs, teamMembers, userRole, filters, total }: Props
                 {job.status.replace('_', ' ')}
               </span>
 
-              <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: '#8A9BA6' }} />
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: '#74808B' }} />
             </Link>
           )
         })}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { createServiceClient } from '@/lib/supabase/server'
 import { drainAutomationQueue } from '@/lib/automation-engine'
 import { generateRecurringJobs } from '@/lib/recurring'
+import { sendOverdueReminders } from '@/lib/overdue-reminders'
 import { captureError } from '@/lib/monitor'
 
 const SOURCE = 'api/cron/tick'
@@ -31,6 +32,24 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     await captureError(err, { source: SOURCE, level: 'error', context: { stage: 'recurring' } })
     out.recurring = { error: true }
+  }
+
+  try {
+    out.overdueReminders = await sendOverdueReminders(supabase)
+  } catch (err) {
+    await captureError(err, { source: SOURCE, level: 'error', context: { stage: 'overdue_reminders' } })
+    out.overdueReminders = { error: true }
+  }
+
+  // Prune idempotency keys older than 24h — they only guard the brief window
+  // between an offline mutation and its sync, so old rows are pure housekeeping.
+  try {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
+    const { error } = await supabase.from('idempotency_keys').delete().lt('created_at', cutoff)
+    out.idempotencyKeys = error ? { error: true } : { pruned: true }
+  } catch (err) {
+    await captureError(err, { source: SOURCE, level: 'error', context: { stage: 'idempotency_prune' } })
+    out.idempotencyKeys = { error: true }
   }
 
   return NextResponse.json(out)

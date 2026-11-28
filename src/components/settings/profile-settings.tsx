@@ -8,10 +8,11 @@ import { toast } from 'sonner'
 import { Save, KeyRound, Lock, Mail, PenLine } from 'lucide-react'
 import { buildSenderSignatureHtml } from '@/lib/emails/signature-format'
 import { renderCustomSignatureHtml, SIGNATURE_VARIABLES } from '@/lib/emails/custom-signature'
+import { LeadAlertsToggle } from '@/components/settings/lead-alerts-toggle'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   inputBorder: 'rgba(44,62,80,0.15)',
 }
 
@@ -325,6 +326,10 @@ export function ProfileSettings({ profile, org, jobTitle, initialSignatureTempla
       {/* Integrations */}
       <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 20 }}>
         <h3 style={{ color: C.navy, fontSize: 13, fontWeight: 500, marginBottom: 14 }}>Integrations</h3>
+
+        <div className="mb-3">
+          <LeadAlertsToggle />
+        </div>
 
         <div style={{ border: `1px solid ${C.border}`, padding: '14px 16px' }} className="flex items-center justify-between">
           <div>

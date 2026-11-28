@@ -34,7 +34,6 @@ const DEEP_BULLETS = [
   'Sink and cooktop cleaned',
   'Exterior of appliances wiped',
   'Kitchen and bathroom cupboard exteriors and kickboards wiped',
-  'Kitchen cupboards cleaned internally (excluding food storage cupboards), where contents can be easily and safely removed and put back',
   'Interior microwave cleaning',
   'Range hood filter cleaned using standard cleaning products (results may vary depending on level of grease build-up)',
   'Interior and exterior of kitchen and bathroom bins cleaned (does not include removal of embedded stains or odours from prolonged heavy use)',
@@ -256,6 +255,20 @@ export const QUOTE_TERMS: TermsSection[] = [
     ],
   },
 ]
+
+// Short scope descriptions for exterior services — shown under line items on
+// quotes so the client knows what each service covers.
+export const EXTERIOR_SCOPE: Record<string, string> = {
+  'win-ext': 'Professional cleaning of all accessible exterior glass surfaces, frames and sills.',
+  'win-int': 'Professional cleaning of all accessible interior glass surfaces, frames and sills.',
+  'balustrade': 'Glass or metal balustrade panels cleaned and polished.',
+  'flyscreen': 'Fly screens removed, washed, dried and refitted.',
+  'track': 'Window tracks vacuumed and wiped clean of debris and buildup.',
+  'hardwater': 'Mineral deposit and hard water stain removal from glass surfaces.',
+  'softwash': 'Low-pressure chemical wash of home exterior surfaces including walls, eaves, fascia and gutters.',
+  'pressure': 'High-pressure cleaning of hard surfaces such as driveways, paths, patios and decking.',
+  'solar': 'Solar panels cleaned to remove dust, debris and bird droppings for optimal energy output.',
+}
 
 export function isCleanType(v: unknown): v is CleanType {
   return v === 'regular' || v === 'deep' || v === 'airbnb' || v === 'end_of_lease'

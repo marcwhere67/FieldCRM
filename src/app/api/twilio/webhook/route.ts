@@ -140,6 +140,11 @@ export async function POST(req: NextRequest) {
       external_message_id: messageSid,
     })
 
+    // Phone push to the office team (best-effort). `from` is the sender's number
+    // (used as the display name when the contact has no name on file yet).
+    const { notifyInboundSms } = await import('@/lib/notifications')
+    void notifyInboundSms(orgId, { name: from, preview: content })
+
     // Return empty TwiML — no auto-reply
     return new NextResponse('<?xml version="1.0"?><Response/>', {
       headers: { 'Content-Type': 'text/xml' },

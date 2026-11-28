@@ -1,14 +1,14 @@
 'use client'
 
 import { useState } from 'react'
-import { X } from 'lucide-react'
+import { X, Check } from 'lucide-react'
 import {
-  buildRoomsDescription, defaultRoomSelection, hasRoomSelection, type RoomSelection,
+  buildRoomsDescription, defaultRoomSelection, hasRoomSelection, hasExtraSelection, type RoomSelection,
 } from '@/lib/quotes/room-description'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -40,6 +40,19 @@ function SubLabel({ children }: { children: React.ReactNode }) {
   return <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.12em', textTransform: 'uppercase', marginTop: 12, marginBottom: 2 }}>{children}</p>
 }
 
+function Toggle({ label, value, onChange }: { label: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button type="button" onClick={() => onChange(!value)}
+      style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', width: '100%', textAlign: 'left', border: `1px solid ${value ? 'rgba(118,165,143,0.4)' : C.border}`, backgroundColor: value ? 'rgba(118,165,143,0.07)' : '#fff', cursor: 'pointer', fontSize: 12, color: value ? '#5d8c76' : C.fg, marginTop: 6 }}
+      className="hover:opacity-90 transition-opacity">
+      <div style={{ width: 14, height: 14, border: value ? '1px solid #76A58F' : `1px solid ${C.muted}`, backgroundColor: value ? C.sage : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+        {value && <Check style={{ width: 10, height: 10, color: '#fff' }} />}
+      </div>
+      {label}
+    </button>
+  )
+}
+
 /**
  * Same room set as the Quote Calculator's steppers, but builds only a text
  * description — pricing stays manual in the quote builder's line-item table.
@@ -50,7 +63,7 @@ export function RoomPickerModal({ open, onClose, onAdd }: Props) {
 
   const set = <K extends keyof RoomSelection>(key: K, val: RoomSelection[K]) => setR(prev => ({ ...prev, [key]: val }))
   const description = buildRoomsDescription(r)
-  const canAdd = hasRoomSelection(r)
+  const canAdd = hasRoomSelection(r) || hasExtraSelection(r)
 
   function reset() { setR(defaultRoomSelection()) }
   function handleClose() { reset(); onClose() }
@@ -100,6 +113,15 @@ export function RoomPickerModal({ open, onClose, onAdd }: Props) {
           <SubLabel>Kitchen &amp; Laundry</SubLabel>
           <Stepper label="Kitchens" value={r.kitchens} onChange={v => set('kitchens', v)} />
           <Stepper label="Laundries" value={r.laundries} onChange={v => set('laundries', v)} />
+
+          <SubLabel>Extras / add-ons</SubLabel>
+          <Toggle label="Oven clean" value={r.ovenClean} onChange={v => set('ovenClean', v)} />
+          <Toggle label="Interior fridge" value={r.interiorFridge} onChange={v => set('interiorFridge', v)} />
+          <Toggle label="Balcony / outdoor area" value={r.balcony} onChange={v => set('balcony', v)} />
+          <Toggle label="Vanity cupboards &amp; drawers" value={r.vanityCupboards} onChange={v => set('vanityCupboards', v)} />
+          <div style={{ marginTop: 6 }}>
+            <Stepper label="Linen service (beds)" value={r.linenBeds} onChange={v => set('linenBeds', v)} />
+          </div>
         </div>
 
         <div style={{ padding: '12px 20px', borderTop: `1px solid ${C.border}`, backgroundColor: C.cream }}>

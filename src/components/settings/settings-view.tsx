@@ -10,7 +10,7 @@ import { Building2, Users, User, Mail, Activity } from 'lucide-react'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  border: 'rgba(44,62,80,0.09)', muted: '#8A9BA6',
+  border: 'rgba(44,62,80,0.09)', muted: '#74808B',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 

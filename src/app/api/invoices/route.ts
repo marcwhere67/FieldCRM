@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { parseBody, requireRole, jsonError, friendlyDbError, MANAGER_ROLES } from '@/lib/http'
 import { zUuid, zLineItems } from '@/lib/validation/common'
+import { zServiceAddress } from '@/lib/validation/address'
+import { resolveDocumentAddress } from '@/lib/properties'
 import { melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
 
@@ -10,6 +12,9 @@ const SOURCE = 'api/invoices'
 const bodySchema = z.object({
   contact_id: zUuid,
   line_items: zLineItems.min(1, 'Add at least one line item'),
+  property_id: zUuid.nullish(),
+  service_address: zServiceAddress.nullish(),
+  save_new: z.boolean().optional().default(false),
 })
 
 // Standalone invoice — no quote/job behind it. Used for clients billed
@@ -31,6 +36,14 @@ export async function POST(req: Request) {
     .single()
   if (!contact) return jsonError('Client not found', 404)
 
+  let address: { property_id: string | null; service_address: unknown }
+  try {
+    address = await resolveDocumentAddress(supabase, profile.org_id, contact_id, body.data)
+  } catch (err) {
+    await captureError(err, { source: SOURCE, level: 'error', orgId: profile.org_id, userId: profile.id, context: { contactId: contact_id, step: 'save_address' } })
+    return jsonError("Couldn't save the address", 400)
+  }
+
   const { data: org } = await supabase
     .from('organisations').select('default_payment_terms_days').eq('id', profile.org_id).single()
   const termsDays = org?.default_payment_terms_days ?? 14
@@ -47,6 +60,8 @@ export async function POST(req: Request) {
       invoice_type: 'standard',
       line_items,
       due_date: dueDate,
+      property_id: address.property_id,
+      service_address: address.service_address,
     })
     .select('id')
     .single()

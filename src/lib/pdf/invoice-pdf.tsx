@@ -2,6 +2,7 @@ import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/render
 import path from 'path'
 import { registerPdfFonts, SERIF } from './fonts'
 import { stripDocYear } from '../format'
+import { resolveServiceAddress, type ServiceAddress } from '../address'
 
 registerPdfFonts()
 
@@ -286,6 +287,7 @@ interface Props {
     total: number
     notes_client?: string | null
     deposit_credit?: number | null
+    service_address?: ServiceAddress | null
     service_date?: string | null
     due_date: string | null
     created_at: string
@@ -308,6 +310,7 @@ interface Props {
     last_name: string
     email: string
     address_line1: string | null
+    address_line2?: string | null
     suburb: string | null
     state: string | null
     postcode: string | null
@@ -319,6 +322,7 @@ export function InvoicePDF({ invoice, org, contact }: Props) {
   const isOverdue = invoice.status === 'overdue'
   const depositCredit = Number(invoice.deposit_credit ?? 0)
   const amountDue = invoice.total - depositCredit
+  const billAddr = resolveServiceAddress(invoice.service_address, contact)
 
   return (
     <Document>
@@ -344,8 +348,8 @@ export function InvoicePDF({ invoice, org, contact }: Props) {
             <Text style={styles.billTo}>
               {[
                 `${contact.first_name} ${contact.last_name}`.trim(),
-                contact.address_line1 || '',
-                contact.suburb ? `${contact.suburb}${contact.state ? ` ${contact.state}` : ''}${contact.postcode ? ` ${contact.postcode}` : ''}` : '',
+                billAddr?.label || '',
+                ...(billAddr?.lines ?? []),
                 contact.email || '',
               ].filter(Boolean).join('\n')}
             </Text>

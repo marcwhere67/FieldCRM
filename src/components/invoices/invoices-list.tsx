@@ -9,13 +9,13 @@ import { FileText, ChevronRight, Plus } from 'lucide-react'
 import { NewInvoiceModal } from './new-invoice-modal'
 
 const STATUS_STYLE: Record<string, { bg: string; color: string; border: string; dot: string }> = {
-  draft:   { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)',    dot: '#8A9BA6' },
+  draft:   { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)',    dot: '#74808B' },
   sent:    { bg: 'rgba(37,99,235,0.07)',   color: '#2563eb', border: 'rgba(37,99,235,0.18)',   dot: '#2563eb' },
   viewed:  { bg: 'rgba(44,62,80,0.08)',    color: '#2C3E50', border: 'rgba(44,62,80,0.18)',   dot: '#2C3E50' },
   partial: { bg: 'rgba(217,119,6,0.08)',   color: '#b45309', border: 'rgba(217,119,6,0.2)',    dot: '#f59e0b' },
   paid:    { bg: 'rgba(118,165,143,0.10)', color: '#5d8c76', border: 'rgba(118,165,143,0.28)', dot: '#76A58F' },
   overdue: { bg: 'rgba(220,38,38,0.07)',   color: '#dc2626', border: 'rgba(220,38,38,0.18)',   dot: '#dc2626' },
-  void:    { bg: 'rgba(44,62,80,0.04)',    color: '#8A9BA6', border: 'rgba(44,62,80,0.10)',    dot: '#c5d0d8' },
+  void:    { bg: 'rgba(44,62,80,0.04)',    color: '#74808B', border: 'rgba(44,62,80,0.10)',    dot: '#c5d0d8' },
 }
 
 interface Invoice {
@@ -83,7 +83,7 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
         <div>
           <p style={{ color: '#76A58F', letterSpacing: '0.2em' }} className="text-[10px] uppercase mb-1">Finance</p>
           <h1 style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50' }} className="text-3xl font-light">Invoices</h1>
-          <p style={{ color: '#8A9BA6' }} className="text-xs mt-1">
+          <p style={{ color: '#74808B' }} className="text-xs mt-1">
             {(total ?? invoices.length)} total
             {(total ?? 0) > invoices.length && <> · showing most recent {invoices.length}</>}
           </p>
@@ -101,14 +101,14 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           { label: 'Outstanding', value: formatCurrency(outstanding), accent: '#2563eb', sub: 'awaiting payment' },
-          { label: 'Overdue',     value: formatCurrency(overdue),     accent: overdue > 0 ? '#dc2626' : '#8A9BA6', sub: overdue > 0 ? 'needs attention' : 'all clear' },
+          { label: 'Overdue',     value: formatCurrency(overdue),     accent: overdue > 0 ? '#dc2626' : '#74808B', sub: overdue > 0 ? 'needs attention' : 'all clear' },
           { label: 'Paid this month', value: formatCurrency(paidThisMonth), accent: '#76A58F', sub: 'collected' },
         ].map(s => (
           <div key={s.label} style={{ border: '1px solid rgba(44,62,80,0.09)', boxShadow: '0 1px 3px rgba(44,62,80,0.05)', backgroundColor: '#fff' }} className="p-5">
             <div style={{ borderTop: `2px solid ${s.accent}` }} className="pt-4">
-              <p style={{ color: '#8A9BA6', letterSpacing: '0.15em' }} className="text-[9px] uppercase mb-2">{s.label}</p>
+              <p style={{ color: '#74808B', letterSpacing: '0.15em' }} className="text-[9px] uppercase mb-2">{s.label}</p>
               <p style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', lineHeight: 1 }} className="text-3xl font-light">{s.value}</p>
-              <p style={{ color: '#8A9BA6' }} className="text-[10px] mt-1.5">{s.sub}</p>
+              <p style={{ color: '#74808B' }} className="text-[10px] mt-1.5">{s.sub}</p>
             </div>
           </div>
         ))}
@@ -139,7 +139,7 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
           </Select>
         ))}
         {(filters.status || filters.type) && (
-          <button style={{ color: '#8A9BA6' }} className="text-xs hover:text-[#2C3E50] transition-colors px-2"
+          <button style={{ color: '#74808B' }} className="text-xs hover:text-[#2C3E50] transition-colors px-2"
             onClick={() => startTransition(() => router.push(pathname))}>
             Clear
           </button>
@@ -151,8 +151,8 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
         {invoices.length === 0 ? (
           <div style={{ border: '1px solid rgba(44,62,80,0.1)', backgroundColor: '#fff' }} className="flex flex-col items-center justify-center py-20 gap-3">
             <FileText className="w-8 h-8" style={{ color: 'rgba(44,62,80,0.12)' }} />
-            <p style={{ color: '#8A9BA6' }} className="text-xs">No invoices yet</p>
-            <p style={{ color: '#8A9BA6', opacity: 0.6 }} className="text-[10px]">Invoices are created from approved quotes or jobs</p>
+            <p style={{ color: '#74808B' }} className="text-xs">No invoices yet</p>
+            <p style={{ color: '#74808B', opacity: 0.6 }} className="text-[10px]">Invoices are created from approved quotes or jobs</p>
           </div>
         ) : invoices.map((inv, i) => {
           const contact = getContact(inv)
@@ -180,7 +180,7 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
               {/* Invoice info */}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 mb-0.5">
-                  <span style={{ color: '#8A9BA6', fontFamily: 'monospace', fontSize: '11px' }}>{inv.invoice_number ?? 'Draft'}</span>
+                  <span style={{ color: '#74808B', fontFamily: 'monospace', fontSize: '11px' }}>{inv.invoice_number ?? 'Draft'}</span>
                   {inv.invoice_type !== 'standard' && (
                     <span style={{ color: '#76A58F', fontSize: '9px', letterSpacing: '0.1em', border: '1px solid rgba(118,165,143,0.3)', padding: '1px 6px' }} className="uppercase">{inv.invoice_type}</span>
                   )}
@@ -190,7 +190,7 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
                     {contact.first_name} {contact.last_name}
                   </p>
                 )}
-                <p style={{ color: '#8A9BA6', fontSize: '11px', marginTop: 2 }}>
+                <p style={{ color: '#74808B', fontSize: '11px', marginTop: 2 }}>
                   {formatDate(inv.created_at)}
                   {inv.due_date && <> · Due {formatDate(inv.due_date)}</>}
                   {inv.paid_at && <> · Paid {formatDate(inv.paid_at)}</>}
@@ -203,10 +203,10 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
                   {formatCurrency(balanceDue)}
                 </p>
                 {inv.deposit_credit > 0 && (
-                  <p style={{ color: '#8A9BA6', fontSize: '10px', marginTop: 2 }}>after {formatCurrency(inv.deposit_credit)} deposit</p>
+                  <p style={{ color: '#74808B', fontSize: '10px', marginTop: 2 }}>after {formatCurrency(inv.deposit_credit)} deposit</p>
                 )}
                 {!inv.deposit_credit && inv.tax > 0 && (
-                  <p style={{ color: '#8A9BA6', fontSize: '10px', marginTop: 2 }}>incl. {formatCurrency(inv.tax)} GST</p>
+                  <p style={{ color: '#74808B', fontSize: '10px', marginTop: 2 }}>incl. {formatCurrency(inv.tax)} GST</p>
                 )}
               </div>
 
@@ -215,7 +215,7 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
                 {status}
               </span>
 
-              <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: '#8A9BA6' }} />
+              <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: '#74808B' }} />
             </Link>
           )
         })}

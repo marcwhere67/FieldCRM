@@ -7,9 +7,13 @@ import { captureError } from '@/lib/monitor'
 import { formatCurrency } from '@/lib/format'
 import { parseBody } from '@/lib/http'
 import { recordQuoteEvent } from '@/lib/quote-events'
+import { notifyQuoteDecision } from '@/lib/notifications'
 
 const quoteActionSchema = z.object({
   action: z.enum(['approve', 'decline']),
+  // Typed full name of the person accepting — stored as a lightweight
+  // acceptance record (quotes.approved_by is a TEXT customer name).
+  name: z.string().trim().max(120).optional(),
 })
 
 const SOURCE = 'api/quote-approval/[id]'
@@ -43,7 +47,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params
   const parsed = await parseBody(req, quoteActionSchema)
   if (!parsed.ok) return parsed.response
-  const { action } = parsed.data
+  const { action, name } = parsed.data
 
   const admin = createServiceClient()
   const quote = await fetchQuote(admin, id)
@@ -58,7 +62,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const now = new Date().toISOString()
   const update = action === 'approve'
-    ? { status: 'approved', approved_at: now }
+    ? { status: 'approved', approved_at: now, ...(name ? { approved_by: name } : {}) }
     : { status: 'declined', declined_at: now }
 
   const { error } = await admin.from('quotes').update(update).eq('id', id)
@@ -71,6 +75,20 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     clientIp(req),
     req.headers.get('user-agent'),
   )
+
+  // Phone push to the office team (best-effort). The customer's decision is
+  // already saved; a push failure must never surface as a failed approval.
+  {
+    const q = quote as unknown as QuoteRow
+    const c = Array.isArray(q.contacts) ? q.contacts[0] : q.contacts
+    const customerName = c ? `${c.first_name} ${c.last_name}`.trim() : 'A customer'
+    void notifyQuoteDecision(q.org_id, {
+      quoteNumber: q.quote_number,
+      customerName,
+      total: Number(q.total ?? 0),
+      accepted: action === 'approve',
+    })
+  }
 
   // Notifications are best-effort — the customer's decision is already saved,
   // so a mail failure must never surface as a failed approval.

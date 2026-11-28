@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
 import { Plus, ExternalLink, Trash2, CheckCircle, Clock, AlertCircle, FileText, X } from 'lucide-react'
@@ -8,7 +9,7 @@ import { formatDate } from '@/lib/format'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
 }
 
 const AVATAR_COLORS = [
@@ -82,7 +83,7 @@ export function ContractsTab({ initialContracts, teamMembers, canManage }: Props
   }
 
   async function handleDelete(id: string) {
-    if (!confirm('Remove this contract?')) return
+    if (!(await confirmDialog({ message: 'Remove this contract?', danger: true, confirmText: 'Remove' }))) return
     const res = await fetch(`/api/admin/contracts/${id}`, { method: 'DELETE' })
     if (res.ok) { setContracts(prev => prev.filter(c => c.id !== id)); toast.success('Contract removed') }
     else toast.error('Delete failed')

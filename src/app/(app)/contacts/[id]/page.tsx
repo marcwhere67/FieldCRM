@@ -34,6 +34,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     { data: properties },
     { data: pipelineStages },
     { data: teamMembers },
+    { data: paidRows },
   ] = await Promise.all([
     supabase.from('jobs').select('id, job_number, title, status, scheduled_start, scheduled_end').eq('contact_id', id).order('scheduled_start', { ascending: false }).limit(10),
     supabase.from('quotes').select('id, quote_number, status, total, created_at').eq('contact_id', id).order('created_at', { ascending: false }).limit(10),
@@ -43,12 +44,19 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
     supabase.from('properties').select('*').eq('contact_id', id),
     supabase.from('pipeline_stages').select('id, name, color').eq('org_id', profile!.org_id).eq('pipeline_type', 'leads').order('position'),
     supabase.from('users').select('id, full_name').eq('org_id', profile!.org_id).eq('is_active', true),
+    // Lifetime value = money actually received across ALL this contact's
+    // invoices (paid + partial), computed live. amount_paid is 0 on unpaid
+    // invoices, so summing it counts only received money. This unlimited query
+    // is deliberately separate from the 10-row invoices list above.
+    supabase.from('invoices').select('amount_paid').eq('contact_id', id),
   ])
+
+  const lifetimeValue = (paidRows ?? []).reduce((sum, r) => sum + Number(r.amount_paid ?? 0), 0)
 
   return (
     <div className="max-w-6xl space-y-6">
       <ContactHeader
-        contact={contact}
+        contact={{ ...contact, lifetime_value: lifetimeValue }}
         pipelineStages={pipelineStages ?? []}
         teamMembers={teamMembers ?? []}
       />

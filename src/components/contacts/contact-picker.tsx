@@ -13,7 +13,7 @@ export interface PickerContact {
 }
 
 const C = {
-  navy: '#2C3E50', fg: '#1C2A35', muted: '#8A9BA6',
+  navy: '#2C3E50', fg: '#1C2A35', muted: '#74808B',
   border: 'rgba(44,62,80,0.09)', cream: '#F5F0EB',
 }
 

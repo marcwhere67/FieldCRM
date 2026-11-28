@@ -4,16 +4,20 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { formatCurrency, melbourneDateOnly } from '@/lib/format'
-import { computeTotals, lineSubtotal, depositAmount as calcDeposit } from '@/lib/money'
-import { Plus, Trash2, ChevronLeft, Send, Save, Pencil, DoorOpen } from 'lucide-react'
+import { formatCurrency, melbourneDateOnly, formatDate } from '@/lib/format'
+import { computeTotals, lineSubtotal, depositAmount as calcDeposit, roundMoney } from '@/lib/money'
+import { melbourneToUtcISO } from '@/lib/recurring'
+import { Plus, Trash2, ChevronLeft, Send, Save, Pencil, DoorOpen, Sparkles, CalendarCheck, ChevronDown } from 'lucide-react'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
 import Link from 'next/link'
 import { AiQuoteAssist } from '@/components/ai/ai-quote-assist'
 import { RoomPickerModal } from './room-picker-modal'
 import { ContactPicker } from '@/components/contacts/contact-picker'
+import { AddressPicker } from '@/components/properties/address-picker'
+import type { ServiceAddress, ServiceAddressSelection } from '@/lib/address'
+import { QuotePhotos } from './quote-photos'
 
-interface LineItem { service_id?: string; description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
+interface LineItem { service_id?: string; description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number; internal_note?: string }
 interface CatalogueItem { id: string; name: string; description: string | null; unit_price: number; unit: string; tax_rate?: number; type?: 'service' | 'product'; category?: string | null }
 interface Props {
   contacts: { id: string; first_name: string; last_name: string; email: string | null; phone: string | null }[]
@@ -24,12 +28,18 @@ interface Props {
   mode: 'new' | 'edit'
   initialLineItems?: LineItem[]
   initialCleanType?: string
+  initialCleanFrequency?: string
   initialContactId?: string
+  initialSource?: string
   quote?: {
     id: string; quote_number: string; contact_id?: string; line_items: LineItem[]
     notes_client: string | null; notes_internal: string | null; valid_until: string | null
     clean_type?: string | null
+    clean_frequency?: string | null
+    property_id?: string | null
+    service_address?: ServiceAddress | null
     deposit_type?: string; deposit_value?: number; deposit_amount?: number
+    internal_photos?: { path: string; name: string; uploaded_at: string }[]
     contacts?: { id: string; first_name: string; last_name: string; email: string | null; phone: string | null }[] | { id: string; first_name: string; last_name: string; email: string | null; phone: string | null } | null
   }
   onCancel?: () => void
@@ -37,7 +47,7 @@ interface Props {
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -48,17 +58,43 @@ const inp: React.CSSProperties = {
 
 const labelSt: React.CSSProperties = { color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', display: 'block', marginBottom: 6 }
 
-export function QuoteBuilder({ contacts, services, products = [], org, orgId, mode, quote: existingQuote, initialLineItems, initialCleanType, initialContactId, onCancel }: Props) {
+export function QuoteBuilder({ contacts, services, products = [], org, orgId, mode, quote: existingQuote, initialLineItems, initialCleanType, initialCleanFrequency, initialContactId, initialSource, onCancel }: Props) {
   const router = useRouter()
   const supabase = createClient()
   const [saving, setSaving] = useState(false)
   const [emailDraft, setEmailDraft] = useState<EmailDraft | null>(null)
   const [reviewQuoteId, setReviewQuoteId] = useState<string | null>(null)
+  // Id of the draft once it's first saved in this session. Needed because a
+  // "new" builder can save more than once without navigating away (Review &
+  // send, then close the modal and save again) — without this we'd INSERT a
+  // fresh draft every time instead of updating the one we already created.
+  const [createdQuoteId, setCreatedQuoteId] = useState<string | null>(null)
   const [showRoomPicker, setShowRoomPicker] = useState(false)
   const existingContact = existingQuote?.contacts
     ? (Array.isArray(existingQuote.contacts) ? existingQuote.contacts[0] : existingQuote.contacts) : null
   const [contactId, setContactId] = useState(existingQuote?.contact_id ?? existingContact?.id ?? initialContactId ?? '')
-  const [lineItems, setLineItems] = useState<LineItem[]>(existingQuote?.line_items ?? initialLineItems ?? [])
+  const [addressSel, setAddressSel] = useState<ServiceAddressSelection>({
+    property_id: existingQuote?.property_id ?? null,
+    service_address: existingQuote?.service_address ?? null,
+    save_new: false,
+  })
+
+  // Switching client invalidates any previously chosen address/property.
+  function changeContact(id: string) {
+    setContactId(id)
+    setAddressSel({ property_id: null, service_address: null, save_new: false })
+  }
+  // The discount is stored as a flagged line in the saved line_items (so the DB
+  // total trigger nets it), but kept out of the editable services table — split
+  // it off here on load.
+  type SavedLine = LineItem & { is_discount?: boolean; discount_type?: 'none' | 'percentage' | 'fixed'; discount_value?: number }
+  const rawInitLines = (existingQuote?.line_items ?? initialLineItems ?? []) as SavedLine[]
+  const initDiscountLine = rawInitLines.find(l => l.is_discount)
+  const [lineItems, setLineItems] = useState<LineItem[]>(rawInitLines.filter(l => !l.is_discount))
+  const [discountType, setDiscountType] = useState<'none' | 'percentage' | 'fixed'>(initDiscountLine?.discount_type ?? 'none')
+  const [discountValue, setDiscountValue] = useState<number>(initDiscountLine?.discount_value ?? 0)
+  // Which line is being AI-polished (index), 'all' for the whole quote, or null.
+  const [polishingIdx, setPolishingIdx] = useState<number | 'all' | null>(null)
   const [notes, setNotes] = useState(existingQuote?.notes_client ?? '')
   const [internalNotes, setInternalNotes] = useState(existingQuote?.notes_internal ?? '')
   const [validDays, setValidDays] = useState(14)
@@ -68,9 +104,21 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
   const [cleanType, setCleanType] = useState<'none' | 'regular' | 'deep' | 'airbnb' | 'end_of_lease'>(
     (existingQuote?.clean_type as 'regular' | 'deep' | 'airbnb' | 'end_of_lease') ?? (initialCleanType as 'regular' | 'deep' | 'airbnb' | 'end_of_lease') ?? 'none',
   )
+  const [cleanFrequency, setCleanFrequency] = useState<'oneoff' | 'weekly' | 'fortnightly' | 'monthly'>(
+    (existingQuote?.clean_frequency as 'oneoff' | 'weekly' | 'fortnightly' | 'monthly') ?? (initialCleanFrequency as 'oneoff' | 'weekly' | 'fortnightly' | 'monthly') ?? 'oneoff',
+  )
+  const [showBookNow, setShowBookNow] = useState(false)
+  const [bookDate, setBookDate] = useState('')
+  const [bookTime, setBookTime] = useState('09:00')
+  const [bookDuration, setBookDuration] = useState(120)
+  const [internalPhotos, setInternalPhotos] = useState<{ path: string; name: string; uploaded_at: string }[]>(existingQuote?.internal_photos ?? [])
 
-  const { subtotal, tax, total } = computeTotals(lineItems)
-  const depositAmount = calcDeposit(depositType, depositValue, total)
+  const { subtotal, tax, total } = computeTotals(lineItems)   // gross, before discount
+  const discountAmount = discountType === 'none' ? 0
+    : discountType === 'percentage' ? roundMoney(subtotal * discountValue / 100)
+    : Math.min(roundMoney(discountValue), subtotal)
+  const netTotal = roundMoney(total - discountAmount)
+  const depositAmount = calcDeposit(depositType, depositValue, netTotal)
 
   function addCatalogueItem(item: CatalogueItem) {
     setLineItems(prev => [...prev, { service_id: item.id, description: item.name, quantity: 1, unit_price: item.unit_price, tax_rate: item.tax_rate ?? 0, subtotal: item.unit_price }])
@@ -95,6 +143,33 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
 
   function removeLine(index: number) { setLineItems(prev => prev.filter((_, i) => i !== index)) }
 
+  // AI "Polish": rewrite line descriptions into professional, customer-facing
+  // wording. Accuracy is enforced server-side (prices/quantities never change).
+  async function polishDescriptions(indexes: number[], which: number | 'all') {
+    const valid = indexes.filter(i => lineItems[i]?.description?.trim())
+    if (valid.length === 0) { toast.error('Add a description to polish first'); return }
+    setPolishingIdx(which)
+    try {
+      const res = await fetch('/api/ai/polish-description', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ descriptions: valid.map(i => lineItems[i].description) }),
+      })
+      const data = await res.json()
+      if (!res.ok || !Array.isArray(data.polished)) { toast.error(data.error ?? 'Could not polish wording'); return }
+      setLineItems(prev => prev.map((item, i) => {
+        const pos = valid.indexOf(i)
+        return pos >= 0 && data.polished[pos] ? { ...item, description: String(data.polished[pos]) } : item
+      }))
+      toast.success(valid.length > 1 ? 'Descriptions polished' : 'Description polished')
+    } catch {
+      toast.error('Could not polish wording')
+    } finally {
+      setPolishingIdx(null)
+    }
+  }
+  const polishLine = (i: number) => polishDescriptions([i], i)
+  const polishAll = () => polishDescriptions(lineItems.map((_, i) => i), 'all')
+
   async function saveQuote(action: 'draft' | 'sent' | 'review') {
     if (!contactId) { toast.error('Please select a client'); return }
     if (lineItems.length === 0) { toast.error('Add at least one line item'); return }
@@ -108,17 +183,53 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
     setSaving(true)
     const validUntil = new Date()
     validUntil.setDate(validUntil.getDate() + validDays)
-    // Always save as a draft first; the send route flips it to 'sent' once the email goes out.
-    const payload = { org_id: orgId, contact_id: contactId, ...(!existingQuote && { quote_number: '' }), status: 'draft', line_items: lineItems, subtotal, tax, total, notes_client: notes || null, notes_internal: internalNotes || null, valid_until: melbourneDateOnly(validUntil), sent_at: null, deposit_type: depositType, deposit_value: depositValue, deposit_amount: depositAmount, clean_type: cleanType === 'none' ? null : cleanType }
 
-    let quoteId = existingQuote?.id
-    if (mode === 'new') {
+    // Resolve the service address. An empty one-off (no street) falls back to
+    // the client's default address. When "save to client" is ticked, create a
+    // saved property first and link it.
+    let propertyId = addressSel.property_id
+    const serviceAddress: ServiceAddress | null =
+      addressSel.service_address && addressSel.service_address.line1.trim() ? addressSel.service_address : null
+    if (serviceAddress && addressSel.save_new && !propertyId) {
+      const { data: newProp, error: propErr } = await supabase.from('properties').insert({
+        org_id: orgId, contact_id: contactId,
+        label: serviceAddress.label || 'Other', address_line1: serviceAddress.line1,
+        address_line2: serviceAddress.line2 || null, suburb: serviceAddress.suburb,
+        state: serviceAddress.state, postcode: serviceAddress.postcode,
+      }).select('id').single()
+      if (propErr) { toast.error(`Couldn't save the address: ${propErr.message}`); setSaving(false); return }
+      propertyId = newProp?.id ?? null
+    }
+
+    // Update the existing row if we have one — either the quote this builder was
+    // opened on, or a draft we already created earlier in this session. Only
+    // INSERT when neither exists, so re-saving a new quote (e.g. after cancelling
+    // Review & send) never spawns a duplicate draft.
+    let quoteId = existingQuote?.id ?? createdQuoteId ?? undefined
+
+    // Discount rides along as a flagged negative line so the DB total trigger
+    // nets it; the % value is stored on the line so it reloads correctly.
+    const savedLineItems = discountAmount > 0
+      ? [...lineItems, {
+          description: discountType === 'percentage' ? `Discount (${discountValue}%)` : 'Discount',
+          quantity: 1, unit_price: -discountAmount, tax_rate: 0, subtotal: -discountAmount,
+          is_discount: true, discount_type: discountType, discount_value: discountValue,
+        }]
+      : lineItems
+
+    // quote_number stays blank ONLY on the first insert, so the DB trigger
+    // assigns it. On any update we must NOT send it, or we'd wipe the number
+    // the trigger already set (the trigger only fires on insert).
+    const payload = { org_id: orgId, contact_id: contactId, ...(!quoteId && { quote_number: '' }), status: 'draft', line_items: savedLineItems, subtotal, tax, total: netTotal, notes_client: notes || null, notes_internal: internalNotes || null, valid_until: melbourneDateOnly(validUntil), sent_at: null, deposit_type: depositType, deposit_value: depositValue, deposit_amount: depositAmount, clean_type: cleanType === 'none' ? null : cleanType, clean_frequency: cleanFrequency, property_id: propertyId, service_address: serviceAddress }
+
+    if (quoteId) {
+      const { error } = await supabase.from('quotes').update(payload).eq('id', quoteId)
+      if (error) { toast.error(error.message); setSaving(false); return }
+    } else {
       const { data, error } = await supabase.from('quotes').insert(payload).select('id').single()
       if (error || !data) { toast.error(error?.message ?? 'Failed to save'); setSaving(false); return }
       quoteId = data.id
-    } else {
-      const { error } = await supabase.from('quotes').update(payload).eq('id', existingQuote!.id)
-      if (error) { toast.error(error.message); setSaving(false); return }
+      setCreatedQuoteId(data.id)
     }
 
     if (action === 'draft') {
@@ -152,12 +263,12 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
   }
 
   // Send the reviewed/edited email for the already-saved draft.
-  async function sendReviewedQuote(subject: string, message: string) {
+  async function sendReviewedQuote(subject: string, message: string, cc: string) {
     if (!reviewQuoteId) return
     setSaving(true)
     const res = await fetch(`/api/quotes/${reviewQuoteId}/send`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ subject, message }),
+      body: JSON.stringify({ subject, message, cc }),
     })
     const data = await res.json().catch(() => null)
     setSaving(false)
@@ -165,6 +276,94 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
     else toast.success('Quote sent')
     setEmailDraft(null)
     router.push(`/quotes/${reviewQuoteId}`)
+  }
+
+  async function acceptAndBook() {
+    if (!contactId) { toast.error('Please select a client'); return }
+    if (lineItems.length === 0) { toast.error('Add at least one line item'); return }
+    if (!bookDate) { toast.error('Pick a date for the job'); return }
+
+    setSaving(true)
+    const validUntil = new Date()
+    validUntil.setDate(validUntil.getDate() + validDays)
+
+    let propertyId = addressSel.property_id
+    const serviceAddress: ServiceAddress | null =
+      addressSel.service_address && addressSel.service_address.line1.trim() ? addressSel.service_address : null
+    if (serviceAddress && addressSel.save_new && !propertyId) {
+      const { data: newProp, error: propErr } = await supabase.from('properties').insert({
+        org_id: orgId, contact_id: contactId,
+        label: serviceAddress.label || 'Other', address_line1: serviceAddress.line1,
+        address_line2: serviceAddress.line2 || null, suburb: serviceAddress.suburb,
+        state: serviceAddress.state, postcode: serviceAddress.postcode,
+      }).select('id').single()
+      if (propErr) { toast.error(`Couldn't save the address: ${propErr.message}`); setSaving(false); return }
+      propertyId = newProp?.id ?? null
+    }
+
+    let quoteId = existingQuote?.id ?? createdQuoteId ?? undefined
+    const savedLineItems = discountAmount > 0
+      ? [...lineItems, {
+          description: discountType === 'percentage' ? `Discount (${discountValue}%)` : 'Discount',
+          quantity: 1, unit_price: -discountAmount, tax_rate: 0, subtotal: -discountAmount,
+          is_discount: true, discount_type: discountType, discount_value: discountValue,
+        }]
+      : lineItems
+
+    const now = new Date().toISOString()
+    const payload = {
+      org_id: orgId, contact_id: contactId, ...(!quoteId && { quote_number: '' }),
+      status: 'approved', approved_at: now, approved_by: 'Accepted on the spot',
+      line_items: savedLineItems, subtotal, tax, total: netTotal,
+      notes_client: notes || null, notes_internal: internalNotes || null,
+      valid_until: melbourneDateOnly(validUntil), sent_at: null,
+      deposit_type: depositType, deposit_value: depositValue, deposit_amount: depositAmount,
+      clean_type: cleanType === 'none' ? null : cleanType, clean_frequency: cleanFrequency,
+      property_id: propertyId, service_address: serviceAddress,
+    }
+
+    if (quoteId) {
+      const { error } = await supabase.from('quotes').update(payload).eq('id', quoteId)
+      if (error) { toast.error(error.message); setSaving(false); return }
+    } else {
+      const { data, error } = await supabase.from('quotes').insert(payload).select('id, quote_number').single()
+      if (error || !data) { toast.error(error?.message ?? 'Failed to save'); setSaving(false); return }
+      quoteId = data.id
+    }
+
+    const { data: savedQuote } = await supabase.from('quotes').select('quote_number').eq('id', quoteId).single()
+    const quoteNumber = savedQuote?.quote_number ?? 'quote'
+
+    const startISO = melbourneToUtcISO(bookDate, bookTime || '09:00')
+    const endISO = new Date(new Date(startISO).getTime() + (bookDuration || 120) * 60000).toISOString()
+
+    const { data: job, error: jobErr } = await supabase.from('jobs').insert({
+      org_id: orgId, contact_id: contactId, property_id: propertyId,
+      title: `Job from ${quoteNumber}`,
+      status: 'scheduled', quote_id: quoteId,
+      clean_type: cleanType === 'none' ? null : cleanType,
+      scheduled_start: startISO, scheduled_end: endISO,
+    }).select('id').single()
+
+    if (jobErr || !job) { toast.error('Quote saved & approved but failed to create job'); setSaving(false); router.push(`/quotes/${quoteId}`); return }
+
+    if (depositType !== 'none' && depositAmount > 0) {
+      await supabase.from('invoices').insert({
+        org_id: orgId, contact_id: contactId, job_id: job.id, quote_id: quoteId,
+        invoice_type: 'deposit', status: 'sent',
+        line_items: [{ description: `Deposit for ${quoteNumber}`, quantity: 1, unit_price: depositAmount, tax_rate: 0, subtotal: depositAmount }],
+        due_date: melbourneDateOnly(new Date(Date.now() + 7 * 86400000)),
+      })
+    }
+
+    await supabase.from('quotes').update({ status: 'converted' }).eq('id', quoteId)
+
+    // Send the quote email to the client so they have a copy
+    fetch(`/api/quotes/${quoteId}/send`, { method: 'POST' }).catch(() => {})
+
+    setSaving(false)
+    toast.success(`Job scheduled for ${formatDate(startISO)}${depositAmount > 0 ? ' — deposit invoice created' : ''} — quote emailed`)
+    router.push(`/jobs/${job.id}`)
   }
 
   const catalogueItems: CatalogueItem[] = [...services.map(s => ({ ...s, type: 'service' as const })), ...products.filter(p => !services.some(s => s.name === p.name))]
@@ -214,10 +413,18 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
         {/* Main column */}
         <div className="space-y-5">
           {/* Client */}
-          <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 20 }}>
-            <p style={{ color: C.navy, fontSize: 12, fontWeight: 500, marginBottom: 12 }}>Client</p>
-            <label style={labelSt}>Select client</label>
-            <ContactPicker contacts={contacts} value={contactId} onChange={setContactId} />
+          <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 20 }} className="space-y-4">
+            <div>
+              <p style={{ color: C.navy, fontSize: 12, fontWeight: 500, marginBottom: 12 }}>Client</p>
+              <label style={labelSt}>Select client</label>
+              <ContactPicker contacts={contacts} value={contactId} onChange={changeContact} />
+            </div>
+            {contactId && (
+              <div>
+                <label style={labelSt}>Service address</label>
+                <AddressPicker contactId={contactId} value={addressSel} onChange={setAddressSel} />
+              </div>
+            )}
           </div>
 
           {/* Line items */}
@@ -254,21 +461,43 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
 
             {/* Items table */}
             {lineItems.length > 0 && (
-              <div className="space-y-1">
-                <div style={{ display: 'grid', gridTemplateColumns: '5fr 1fr 1fr 1fr 24px', gap: 8, padding: '4px 8px' }}>
-                  {['Item','Qty','Price','Total',''].map((h, i) => (
-                    <div key={i} style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', textAlign: i > 0 && i < 4 ? 'right' : 'left' }}>{h}</div>
-                  ))}
-                </div>
+              <div className="space-y-2">
                 {lineItems.map((item, i) => (
-                  <div key={i} style={{ display: 'grid', gridTemplateColumns: '5fr 1fr 1fr 1fr 24px', gap: 8, alignItems: 'center', padding: '4px 4px', backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8' }}>
-                    <input value={item.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder="Item description" style={{ ...inp, padding: '5px 8px', fontSize: 12 }} />
-                    <input type="number" value={item.quantity} onChange={e => updateLine(i, 'quantity', parseFloat(e.target.value) || 0)} min="0" style={{ ...inp, padding: '5px 8px', fontSize: 12, textAlign: 'right' }} />
-                    <input type="number" value={item.unit_price} onChange={e => updateLine(i, 'unit_price', parseFloat(e.target.value) || 0)} min="0" style={{ ...inp, padding: '5px 8px', fontSize: 12, textAlign: 'right' }} />
-                    <span style={{ color: C.navy, fontSize: 12, fontWeight: 500, textAlign: 'right' }}>{formatCurrency(item.subtotal)}</span>
-                    <button onClick={() => removeLine(i)} style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer' }} className="hover:opacity-70 transition-opacity">
-                      <Trash2 style={{ width: 13, height: 13 }} />
-                    </button>
+                  <div key={i} style={{ padding: '10px 8px', backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8', border: `1px solid ${C.border}` }}>
+                    {/* Item name (plain text) with delete */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
+                      <span style={{ color: C.navy, fontSize: 13, fontWeight: 500, flex: 1, minWidth: 0 }} className="truncate">
+                        {item.description.split('\n')[0] || 'Untitled item'}
+                      </span>
+                      <button type="button" onClick={() => polishLine(i)} disabled={polishingIdx !== null || !item.description.trim()} title="Polish wording with AI"
+                        style={{ flexShrink: 0, color: C.sage, background: 'none', border: 'none', cursor: polishingIdx !== null || !item.description.trim() ? 'default' : 'pointer', padding: 2, opacity: polishingIdx !== null || !item.description.trim() ? 0.35 : 1 }}
+                        className="hover:opacity-70 transition-opacity">
+                        <Sparkles style={{ width: 13, height: 13, animation: polishingIdx === i ? 'pulse 1s ease-in-out infinite' : undefined }} />
+                      </button>
+                      <button onClick={() => removeLine(i)} style={{ flexShrink: 0, color: C.muted, background: 'none', border: 'none', cursor: 'pointer', padding: 2 }} className="hover:opacity-70 transition-opacity">
+                        <Trash2 style={{ width: 13, height: 13 }} />
+                      </button>
+                    </div>
+                    {/* Qty / Price / Total row */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Qty</span>
+                        <input type="number" value={item.quantity} onChange={e => updateLine(i, 'quantity', parseFloat(e.target.value) || 0)} min="0"
+                          style={{ ...inp, width: 48, padding: '3px 6px', fontSize: 12, textAlign: 'right' }} />
+                      </div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+                        <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Price</span>
+                        <input type="number" value={item.unit_price} onChange={e => updateLine(i, 'unit_price', parseFloat(e.target.value) || 0)} min="0"
+                          style={{ ...inp, width: 72, padding: '3px 6px', fontSize: 12, textAlign: 'right' }} />
+                      </div>
+                      <span style={{ marginLeft: 'auto', color: C.navy, fontSize: 12, fontWeight: 500 }}>{formatCurrency(item.subtotal)}</span>
+                    </div>
+                    {/* Description textarea underneath */}
+                    <textarea value={item.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder="Item description" rows={2}
+                      style={{ ...inp, marginTop: 6, padding: '5px 8px', fontSize: 12, lineHeight: 1.4, minHeight: 34, resize: 'vertical' }} />
+                    <input value={item.internal_note ?? ''} onChange={e => updateLine(i, 'internal_note', e.target.value)}
+                      placeholder="Internal note — hidden from client (e.g. 25 panes)"
+                      style={{ ...inp, marginTop: 4, padding: '4px 8px', fontSize: 11, color: C.muted, backgroundColor: '#FAFAF8' }} />
                   </div>
                 ))}
               </div>
@@ -286,16 +515,53 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
                 className="hover:opacity-70 transition-opacity">
                 <Plus style={{ width: 13, height: 13 }} />Add custom line item
               </button>
+              {lineItems.length > 0 && (
+                <>
+                  <span style={{ color: C.border, fontSize: 12 }}>·</span>
+                  <button onClick={polishAll} disabled={polishingIdx !== null}
+                    title="Rewrite every line description into polished, professional wording"
+                    style={{ display: 'flex', alignItems: 'center', gap: 6, color: C.sage, fontSize: 12, background: 'none', border: 'none', cursor: polishingIdx !== null ? 'default' : 'pointer', opacity: polishingIdx !== null ? 0.5 : 1 }}
+                    className="hover:opacity-70 transition-opacity">
+                    <Sparkles style={{ width: 13, height: 13 }} />{polishingIdx === 'all' ? 'Polishing…' : 'Polish all descriptions'}
+                  </button>
+                </>
+              )}
             </div>
 
             {lineItems.length > 0 && (
               <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 14 }} className="space-y-2">
-                {[['Subtotal', formatCurrency(subtotal)], ['GST (10%)', formatCurrency(tax)]].map(([l, v]) => (
-                  <div key={l} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>{l}</span><span>{v}</span></div>
-                ))}
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
+                {tax > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>GST (10%)</span><span>{formatCurrency(tax)}</span></div>}
+
+                {/* Discount */}
+                {discountType === 'none' ? (
+                  <button type="button" onClick={() => { setDiscountType('fixed'); setDiscountValue(0) }}
+                    style={{ color: C.sage, fontSize: 12, background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}
+                    className="hover:opacity-70 transition-opacity">+ Add discount</button>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ color: '#b45309', fontSize: 12 }}>Discount</span>
+                      <div style={{ display: 'flex', border: `1px solid ${C.border}` }}>
+                        {(['fixed', 'percentage'] as const).map(t => (
+                          <button key={t} type="button" onClick={() => setDiscountType(t)}
+                            style={{ padding: '3px 8px', fontSize: 12, border: 'none', cursor: 'pointer', background: discountType === t ? C.sage : '#fff', color: discountType === t ? '#fff' : C.muted }}>
+                            {t === 'fixed' ? '$' : '%'}
+                          </button>
+                        ))}
+                      </div>
+                      <input type="number" min={0} value={discountValue || ''} onChange={e => setDiscountValue(Math.max(0, parseFloat(e.target.value) || 0))}
+                        style={{ ...inp, width: 64, padding: '3px 6px', fontSize: 12, textAlign: 'right' }} />
+                      <button type="button" onClick={() => { setDiscountType('none'); setDiscountValue(0) }} title="Remove discount"
+                        style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer', fontSize: 15, lineHeight: 1 }}>×</button>
+                    </div>
+                    <span style={{ color: '#b45309', fontSize: 12, fontWeight: 500 }}>−{formatCurrency(discountAmount)}</span>
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 4 }}>
                   <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total</span>
-                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrency(total)}</span>
+                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrency(netTotal)}</span>
                 </div>
                 {depositType !== 'none' && depositAmount > 0 && (
                   <>
@@ -304,7 +570,7 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
                       <span>{formatCurrency(depositAmount)}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: C.muted }}>
-                      <span>Balance on completion</span><span>{formatCurrency(total - depositAmount)}</span>
+                      <span>Balance on completion</span><span>{formatCurrency(netTotal - depositAmount)}</span>
                     </div>
                   </>
                 )}
@@ -328,6 +594,7 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
 
         {/* Sidebar */}
         <div className="space-y-4">
+          {initialSource !== 'exterior' && (
           <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 16 }} className="space-y-3">
             <p style={{ color: C.navy, fontSize: 12, fontWeight: 500 }}>Quote Settings</p>
             <div>
@@ -359,7 +626,32 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
                 Adds a matching Scope of Work page to the quote. &quot;None&quot; = no scope shown.
               </p>
             </div>
+            <div>
+              <label style={labelSt}>Clean frequency</label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6 }}>
+                {([
+                  ['oneoff', 'One-off'],
+                  ['weekly', 'Weekly'],
+                  ['fortnightly', 'Fortnightly'],
+                  ['monthly', 'Monthly'],
+                ] as const).map(([val, label]) => (
+                  <button key={val} type="button" onClick={() => setCleanFrequency(val)}
+                    style={{
+                      padding: '7px 0', fontSize: 11, letterSpacing: '0.04em', cursor: 'pointer',
+                      border: `1px solid ${cleanFrequency === val ? C.sage : C.border}`,
+                      backgroundColor: cleanFrequency === val ? C.sage : '#fff',
+                      color: cleanFrequency === val ? '#fff' : C.muted,
+                    }}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <p style={{ color: C.muted, fontSize: 10, marginTop: 6, lineHeight: 1.4 }}>
+                How often the clean recurs. Shown on the quote when it&apos;s not one-off.
+              </p>
+            </div>
           </div>
+          )}
 
           {/* Deposit */}
           <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 16 }} className="space-y-3">
@@ -390,6 +682,17 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
               {org.abn && <p style={{ color: C.muted, fontSize: 11 }}>ABN: {org.abn}</p>}
               {org.email && <p style={{ color: C.muted, fontSize: 11 }}>{org.email}</p>}
               {org.phone && <p style={{ color: C.muted, fontSize: 11 }}>{org.phone}</p>}
+            </div>
+          )}
+
+          {/* Internal photos — available once the quote has been saved */}
+          {(existingQuote?.id || createdQuoteId) && (
+            <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 16 }}>
+              <QuotePhotos
+                quoteId={(existingQuote?.id ?? createdQuoteId)!}
+                photos={internalPhotos}
+                onChange={setInternalPhotos}
+              />
             </div>
           )}
 
@@ -433,6 +736,46 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
                 <Save style={{ width: 12, height: 12 }} />Save draft
               </button>
             </div>
+          </div>
+
+          {/* Accept & book on the spot */}
+          <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 16 }} className="space-y-3">
+            <button type="button" onClick={() => setShowBookNow(v => !v)}
+              style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'space-between', background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <CalendarCheck style={{ width: 13, height: 13, color: C.sage }} />
+                <p style={{ color: C.navy, fontSize: 12, fontWeight: 500 }}>Accept & book now</p>
+              </div>
+              <ChevronDown style={{ width: 13, height: 13, color: C.muted, transform: showBookNow ? 'rotate(180deg)' : undefined, transition: 'transform 0.15s' }} />
+            </button>
+            {showBookNow && (
+              <div className="space-y-3" style={{ paddingTop: 4 }}>
+                <p style={{ color: C.muted, fontSize: 11, lineHeight: 1.4 }}>
+                  Customer said yes on the spot? Save, approve, and create a scheduled job in one go.
+                </p>
+                <div>
+                  <label style={labelSt}>Date *</label>
+                  <input type="date" value={bookDate} min={melbourneDateOnly()} onChange={e => setBookDate(e.target.value)}
+                    style={{ ...inp }} />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                  <div>
+                    <label style={labelSt}>Start time</label>
+                    <input type="time" value={bookTime} onChange={e => setBookTime(e.target.value)} style={{ ...inp }} />
+                  </div>
+                  <div>
+                    <label style={labelSt}>Duration (min)</label>
+                    <input type="number" min={15} step={15} value={bookDuration}
+                      onChange={e => setBookDuration(Number(e.target.value) || 120)} style={{ ...inp }} />
+                  </div>
+                </div>
+                <button onClick={acceptAndBook} disabled={saving || !bookDate}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, padding: '9px', fontSize: 11, letterSpacing: '0.08em', backgroundColor: C.sage, color: '#fff', border: 'none', cursor: saving || !bookDate ? 'default' : 'pointer', opacity: saving || !bookDate ? 0.5 : 1 }}
+                  className="uppercase hover:opacity-90 transition-opacity">
+                  <CalendarCheck style={{ width: 12, height: 12 }} />{saving ? 'Booking…' : 'Accept & book job'}
+                </button>
+              </div>
+            )}
           </div>
         </div>
       </div>

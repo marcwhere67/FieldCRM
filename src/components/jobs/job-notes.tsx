@@ -1,17 +1,20 @@
 'use client'
 
 import { useState, useRef } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import Image from 'next/image'
 import { toast } from 'sonner'
 import { formatDateTime } from '@/lib/format'
 import { jobPhotoSrc } from '@/lib/photo-url'
+import { submitOrQueue } from '@/lib/offline/submit'
+import { useSync } from '@/components/offline/sync-provider'
 import { Plus, Image as ImageIcon, FileText, Trash2, Download } from 'lucide-react'
 
 const C = {
   card: { backgroundColor: '#fff', border: '1px solid rgba(44,62,80,0.09)' } as React.CSSProperties,
-  label: { color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' as const },
+  label: { color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' as const },
   text: { color: '#1C2A35', fontSize: 13 },
-  muted: { color: '#8A9BA6', fontSize: 12 },
+  muted: { color: '#74808B', fontSize: 12 },
   divider: { borderTop: '1px solid rgba(44,62,80,0.08)' },
 }
 
@@ -36,23 +39,37 @@ export function JobNotes({ jobId, notes, onNoteAdded, canEdit }: Props) {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [generatingPdf, setGeneratingPdf] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+  // An optimistic note keeps its outbox id until the queued write syncs, so a
+  // note still in the outbox is shown as pending.
+  const { records } = useSync()
+  const pendingIds = new Set(records.map(r => r.id))
 
   async function addNote() {
     if (!newNote.trim()) return
+    const content = newNote
     setUploading(true)
     try {
-      const res = await fetch(`/api/jobs/${jobId}/notes`, {
+      // Queues transparently when offline; a queued write returns no server row,
+      // so synthesise one for an optimistic render (its id is the outbox id).
+      const result = await submitOrQueue<Note>({
+        kind: 'note',
+        label: 'Note',
+        url: `/api/jobs/${jobId}/notes`,
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content: newNote, note_type: 'text' }),
+        jsonBody: { content, note_type: 'text' },
       })
-      if (!res.ok) throw new Error('Failed to add note')
-      const note = await res.json()
+      const note: Note = result.data ?? {
+        id: result.record!.id,
+        content,
+        note_type: 'text',
+        created_by_name: null,
+        created_at: new Date().toISOString(),
+      }
       onNoteAdded(note)
       setNewNote('')
-      toast.success('Note added')
+      toast.success(result.queued ? 'Note saved — will sync when back online' : 'Note added')
     } catch (err) {
-      toast.error('Failed to add note')
+      toast.error(err instanceof Error ? err.message : 'Failed to add note')
     } finally {
       setUploading(false)
     }
@@ -65,17 +82,27 @@ export function JobNotes({ jobId, notes, onNoteAdded, canEdit }: Props) {
     }
     setUploading(true)
     try {
-      const formData = new FormData()
-      formData.append('file', file)
-      const res = await fetch(`/api/jobs/${jobId}/notes/photo`, {
+      const result = await submitOrQueue<Note>({
+        kind: 'photo',
+        label: 'Photo',
+        url: `/api/jobs/${jobId}/notes/photo`,
         method: 'POST',
-        body: formData,
+        blob: file,
+        blobField: 'file',
+        blobFilename: file.name,
       })
-      const body = await res.json().catch(() => null)
-      if (!res.ok) throw new Error(body?.error ?? 'Failed to upload photo')
-      onNoteAdded(body)
+      const note: Note = result.data ?? {
+        id: result.record!.id,
+        // Local preview until the queued upload syncs; a blob: URL passes through
+        // jobPhotoSrc untouched, so it renders immediately.
+        content: URL.createObjectURL(file),
+        note_type: 'photo',
+        created_by_name: null,
+        created_at: new Date().toISOString(),
+      }
+      onNoteAdded(note)
       if (fileInputRef.current) fileInputRef.current.value = ''
-      toast.success('Photo added')
+      toast.success(result.queued ? 'Photo saved — will sync when back online' : 'Photo added')
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to upload photo')
     } finally {
@@ -84,7 +111,7 @@ export function JobNotes({ jobId, notes, onNoteAdded, canEdit }: Props) {
   }
 
   async function deleteNote(noteId: string) {
-    if (!confirm('Delete this note?')) return
+    if (!(await confirmDialog({ message: 'Delete this note?', danger: true, confirmText: 'Delete' }))) return
     setDeleting(noteId)
     try {
       const res = await fetch(`/api/jobs/${jobId}/notes/${noteId}`, { method: 'DELETE' })
@@ -199,6 +226,12 @@ export function JobNotes({ jobId, notes, onNoteAdded, canEdit }: Props) {
                     {note.note_type === 'photo' ? 'Photo' : 'Note'}
                   </span>
                   {note.created_by_name && <span style={{ ...C.muted, fontSize: 10 }}>by {note.created_by_name}</span>}
+                  {pendingIds.has(note.id) && (
+                    <span style={{ color: '#B45309', backgroundColor: 'rgba(180,83,9,0.10)', fontSize: 9, letterSpacing: '0.08em' }}
+                      className="uppercase px-1.5 py-0.5 rounded-full">
+                      Pending sync
+                    </span>
+                  )}
                 </div>
                 {canEdit && (
                   <button

@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
 import { parseBody, requireRole, jsonError, friendlyDbError, MANAGER_ROLES } from '@/lib/http'
-import { zLineItems } from '@/lib/validation/common'
+import { zLineItems, zUuid } from '@/lib/validation/common'
+import { zServiceAddress } from '@/lib/validation/address'
+import { resolveDocumentAddress } from '@/lib/properties'
 import { captureError } from '@/lib/monitor'
 
 const SOURCE = 'api/invoices/[id]'
 
 const bodySchema = z.object({
   line_items: zLineItems.min(1, 'Add at least one line item'),
+  property_id: zUuid.nullish(),
+  service_address: zServiceAddress.nullish(),
+  save_new: z.boolean().optional().default(false),
 })
 
 // Amend an existing invoice's line items (scope changes / add-ons). Only
@@ -28,7 +33,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('id, status, amount_paid')
+    .select('id, status, amount_paid, contact_id')
     .eq('id', id)
     .eq('org_id', profile.org_id)
     .single()
@@ -41,9 +46,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     return jsonError('This invoice already has a payment recorded and can’t be edited. Create a new invoice for the additional work.', 422)
   }
 
+  let address: { property_id: string | null; service_address: unknown }
+  try {
+    address = await resolveDocumentAddress(supabase, profile.org_id, invoice.contact_id, body.data)
+  } catch (err) {
+    await captureError(err, { source: SOURCE, level: 'error', orgId: profile.org_id, userId: profile.id, context: { invoiceId: id, step: 'save_address' } })
+    return jsonError("Couldn't save the address", 400)
+  }
+
   const { error } = await supabase
     .from('invoices')
-    .update({ line_items })
+    .update({ line_items, property_id: address.property_id, service_address: address.service_address })
     .eq('id', id)
     .eq('org_id', profile.org_id)
 

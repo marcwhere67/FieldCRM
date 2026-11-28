@@ -58,7 +58,7 @@
   --cream-dark:  #EDE8E2;
   --text-dark:   #1C2A35;
   --text-mid:    #4A5A65;
-  --text-light:  #8A9BA6;
+  --text-light:  #74808B;
 
   --background: #F5F0EB;
   --foreground: #1C2A35;
@@ -211,6 +211,21 @@ tr, [data-row] {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: rgba(44,62,80,0.3); border-radius: 4px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(44,62,80,0.5); }
+
+/* Canonical brand tokens — mirrors src/lib/theme.ts (BRAND). Reference as
+   var(--brand-navy) etc. in new styles instead of hard-coding hexes. */
+:root {
+  --brand-cream: #F5F0EB;
+  --brand-navy: #2C3E50;
+  --brand-sage: #76A58F;
+  --brand-sage-ink: #5d8c76;
+  --brand-fg: #1C2A35;
+  --brand-muted: #74808B;
+  --brand-border: rgba(44,62,80,0.09);
+  --brand-input-border: rgba(44,62,80,0.15);
+  --brand-danger: #dc2626;
+  --brand-warning: #b45309;
+}
 
 /* Sidebar scrollbar - lighter for dark background */
 aside ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 4px; }

@@ -22,6 +22,7 @@ const sendBatchSchema = z.object({
   preview: z.boolean().optional(),
   subject: z.string().trim().optional(),
   message: z.string().trim().optional(),
+  cc: z.string().trim().max(500).optional(),
 })
 
 // Sends 2+ quotes belonging to the SAME contact as one email, each quote's
@@ -49,7 +50,7 @@ export async function POST(req: Request) {
 
   const { data: quotes } = await supabase
     .from('quotes')
-    .select('id, quote_number, org_id, contact_id, status, line_items, subtotal, tax, total, notes_client, valid_until, deposit_amount, clean_type, created_at, contacts!quotes_contact_id_fkey(first_name, last_name, email, address_line1, suburb, state, postcode)')
+    .select('id, quote_number, org_id, contact_id, status, line_items, subtotal, tax, total, notes_client, valid_until, deposit_amount, clean_type, clean_frequency, service_address, created_at, contacts!quotes_contact_id_fkey(first_name, last_name, email, address_line1, address_line2, suburb, state, postcode)')
     .in('id', quoteIds)
     .eq('org_id', profile.org_id)
 
@@ -124,7 +125,7 @@ export async function POST(req: Request) {
     })
     const { html, text } = buildBatchEmail({ message, shell, quotes: quoteSummaries, siteUrl })
     const fromHeader = shell.orgName ? `"${shell.orgName.replace(/"/g, '')}" <${orgEmail}>` : orgEmail
-    await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, attachments)
+    await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, attachments, body.cc)
     sent = true
   } catch (err) {
     await captureError(err, {

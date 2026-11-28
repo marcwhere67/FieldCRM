@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
@@ -11,7 +12,7 @@ import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import {
   Search, Plus, Download, Upload,
-  Phone, Mail, MapPin, MoreHorizontal, Users
+  Phone, Mail, MapPin, MoreHorizontal, Users, ChevronDown
 } from 'lucide-react'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
@@ -31,6 +32,16 @@ const AVATAR_COLORS = [
   { bg: 'rgba(124,58,237,0.08)', color: '#7c3aed' },
   { bg: 'rgba(37,99,235,0.08)',   color: '#2563eb' },
   { bg: 'rgba(217,119,6,0.08)',   color: '#b45309' },
+]
+
+// Lifecycle statuses the user can set inline. 'archived' is excluded — archiving
+// is its own action (bulk delete → archived_at); status='archived' wouldn't
+// remove the contact from the active list.
+const STATUS_OPTIONS = [
+  { value: 'lead', label: 'Lead' },
+  { value: 'prospect', label: 'Prospect' },
+  { value: 'active', label: 'Active' },
+  { value: 'inactive', label: 'Inactive' },
 ]
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -118,6 +129,15 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
     setSelected(next)
   }
 
+  async function updateStatus(id: string, value: string) {
+    const contact = contacts.find(c => c.id === id)
+    if (!contact || contact.status === value) return
+    const { error } = await supabase.from('contacts').update({ status: value }).eq('id', id)
+    if (error) { toast.error('Failed to update status'); return }
+    toast.success('Status updated')
+    router.refresh()
+  }
+
   async function handleAddTag() {
     const tag = window.prompt('Tag to add to selected contacts:')?.trim()
     if (!tag) return
@@ -152,7 +172,7 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
 
   async function handleDelete() {
     const n = selected.size
-    if (!confirm(`Delete ${n} contact${n === 1 ? '' : 's'}? Contacts with quotes, jobs or invoices are archived (hidden but kept); leads with no history are permanently deleted.`)) return
+    if (!(await confirmDialog({ message: `Delete ${n} contact${n === 1 ? '' : 's'}? Contacts with quotes, jobs or invoices are archived (hidden but kept); leads with no history are permanently deleted.`, danger: true, confirmText: 'Delete' }))) return
     const res = await fetch('/api/contacts/delete', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -178,7 +198,7 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
         <div>
           <p style={{ color: '#76A58F', letterSpacing: '0.2em' }} className="text-[10px] uppercase mb-1">Directory</p>
           <h1 style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50' }} className="text-3xl font-light">Contacts</h1>
-          <p style={{ color: '#8A9BA6' }} className="text-xs mt-1">
+          <p style={{ color: '#74808B' }} className="text-xs mt-1">
             {(total ?? contacts.length)} total
             {(total ?? 0) > contacts.length && <> · showing most recent {contacts.length}</>}
           </p>
@@ -201,13 +221,13 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
       {/* Filters */}
       <div className="flex flex-wrap items-center gap-2">
         <form onSubmit={handleSearch} className="relative flex-1 min-w-48 max-w-64">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: '#8A9BA6' }} />
+          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5" style={{ color: '#74808B' }} />
           <Input
             placeholder="Search contacts..."
             value={search}
             onChange={e => setSearch(e.target.value)}
             style={{ backgroundColor: '#fff', border: '1px solid rgba(44,62,80,0.15)', color: '#1C2A35' }}
-            className="pl-9 text-sm placeholder:text-[#8A9BA6]"
+            className="pl-9 text-sm placeholder:text-[#74808B]"
           />
         </form>
 
@@ -255,7 +275,7 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
 
         {hasFilters && (
           <button
-            style={{ color: '#8A9BA6' }}
+            style={{ color: '#74808B' }}
             className="text-xs hover:text-[#2C3E50] transition-colors px-2"
             onClick={() => { setSearch(''); startTransition(() => router.push(pathname)) }}
           >
@@ -264,7 +284,7 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
         )}
 
         <button
-          style={{ color: viewingArchived ? '#2C3E50' : '#8A9BA6' }}
+          style={{ color: viewingArchived ? '#2C3E50' : '#74808B' }}
           className="text-xs hover:text-[#2C3E50] transition-colors px-2 ml-auto"
           onClick={() => startTransition(() => router.push(viewingArchived ? pathname : `${pathname}?archived=1`))}
         >
@@ -294,7 +314,7 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
               <div style={{ color: '#5d8c76' }} className="text-xs hover:text-[#2C3E50] transition-colors cursor-pointer">Add to campaign</div>
             </DropdownMenuTrigger>
             <DropdownMenuContent style={{ backgroundColor: '#fff', border: '1px solid rgba(44,62,80,0.12)' }} className="rounded-none">
-              {campaigns.length === 0 && <DropdownMenuItem disabled style={{ color: '#8A9BA6' }} className="text-sm">No campaigns yet</DropdownMenuItem>}
+              {campaigns.length === 0 && <DropdownMenuItem disabled style={{ color: '#74808B' }} className="text-sm">No campaigns yet</DropdownMenuItem>}
               {campaigns.map(c => (
                 <DropdownMenuItem key={c.id} onClick={() => handleAddToCampaign(c.id)} style={{ color: '#1C2A35' }} className="text-sm">{c.name}</DropdownMenuItem>
               ))}
@@ -324,7 +344,7 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
                   />
                 </th>
                 {['Name', 'Contact', 'Location', 'Status', 'Source', 'Assigned', 'Value', ''].map((h, i) => (
-                  <th key={i} style={{ color: '#8A9BA6', letterSpacing: '0.15em' }}
+                  <th key={i} style={{ color: '#74808B', letterSpacing: '0.15em' }}
                     className={`text-left px-4 py-3 text-[9px] uppercase font-normal ${i === 1 ? 'hidden md:table-cell' : ''} ${i === 2 ? 'hidden lg:table-cell' : ''} ${[4,5].includes(i) ? 'hidden xl:table-cell' : ''} ${i === 6 ? 'text-right hidden lg:table-cell' : ''}`}>
                     {h}
                   </th>
@@ -337,7 +357,7 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
                   <td colSpan={9} className="text-center py-20">
                     <div className="flex flex-col items-center gap-3">
                       <Users className="w-8 h-8" style={{ color: 'rgba(44,62,80,0.12)' }} />
-                      <p style={{ color: '#8A9BA6' }} className="text-xs">No contacts found</p>
+                      <p style={{ color: '#74808B' }} className="text-xs">No contacts found</p>
                       <Link href="/contacts/new">
                         <button style={{ color: '#76A58F', letterSpacing: '0.1em' }} className="text-[10px] uppercase hover:opacity-70 transition-opacity mt-1">
                           Add your first contact →
@@ -381,7 +401,7 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
                         <div>
                           <p style={{ color: '#1C2A35' }} className="font-medium text-sm group-hover:text-[#2C3E50] transition-colors">{name}</p>
                           {contact.company_name && (
-                            <p style={{ color: '#8A9BA6' }} className="text-xs">{contact.company_name}</p>
+                            <p style={{ color: '#74808B' }} className="text-xs">{contact.company_name}</p>
                           )}
                           {contact.tags.length > 0 && (
                             <div className="flex gap-1 mt-0.5 flex-wrap">
@@ -400,13 +420,13 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
                       <div className="space-y-1">
                         {contact.phone && (
                           <div className="flex items-center gap-1.5 text-xs" style={{ color: '#4A5A65' }}>
-                            <Phone className="w-3 h-3" style={{ color: '#8A9BA6' }} />
+                            <Phone className="w-3 h-3" style={{ color: '#74808B' }} />
                             {contact.phone}
                           </div>
                         )}
                         {contact.email && (
                           <div className="flex items-center gap-1.5 text-xs" style={{ color: '#4A5A65' }}>
-                            <Mail className="w-3 h-3" style={{ color: '#8A9BA6' }} />
+                            <Mail className="w-3 h-3" style={{ color: '#74808B' }} />
                             <span className="truncate max-w-40">{contact.email}</span>
                           </div>
                         )}
@@ -416,23 +436,42 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
                     <td className="px-4 py-3 hidden lg:table-cell">
                       {contact.suburb && (
                         <div className="flex items-center gap-1.5 text-xs" style={{ color: '#4A5A65' }}>
-                          <MapPin className="w-3 h-3" style={{ color: '#8A9BA6' }} />
+                          <MapPin className="w-3 h-3" style={{ color: '#74808B' }} />
                           {contact.suburb}, {contact.state}
                         </div>
                       )}
                     </td>
 
                     <td className="px-4 py-3">
-                      <span
-                        style={{ backgroundColor: badge.bg, color: badge.color, border: `1px solid ${badge.border}`, letterSpacing: '0.08em' }}
-                        className="inline-flex items-center px-2 py-0.5 text-[9px] uppercase font-normal"
-                      >
-                        {contact.status}
-                      </span>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger>
+                          <div
+                            style={{ backgroundColor: badge.bg, color: badge.color, border: `1px solid ${badge.border}`, letterSpacing: '0.08em' }}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-[9px] uppercase font-normal cursor-pointer hover:opacity-80 transition-opacity"
+                          >
+                            {contact.status}
+                            <ChevronDown className="w-2.5 h-2.5" />
+                          </div>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="start" style={{ backgroundColor: '#fff', border: '1px solid rgba(44,62,80,0.12)' }} className="rounded-none w-36">
+                          {STATUS_OPTIONS.map(o => (
+                            <DropdownMenuItem
+                              key={o.value}
+                              onClick={() => updateStatus(contact.id, o.value)}
+                              style={{ color: '#1C2A35', fontSize: 12 }}
+                              className="cursor-pointer hover:bg-[#F5F0EB]"
+                            >
+                              <span className="w-2 h-2 rounded-full shrink-0 mr-2" style={{ backgroundColor: (STATUS_BADGE[o.value] ?? STATUS_BADGE.inactive).color }} />
+                              {o.label}
+                              {contact.status === o.value && <span className="ml-auto" style={{ color: '#74808B' }}>✓</span>}
+                            </DropdownMenuItem>
+                          ))}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
                     </td>
 
                     <td className="px-4 py-3 hidden xl:table-cell">
-                      <span style={{ color: '#8A9BA6' }} className="text-xs">
+                      <span style={{ color: '#74808B' }} className="text-xs">
                         {contact.source ? (SOURCE_LABELS[contact.source] ?? contact.source) : '—'}
                       </span>
                     </td>
@@ -447,14 +486,14 @@ export function ContactsTable({ contacts, teamMembers, campaigns, userRole, filt
 
                     <td className="px-4 py-3 text-right hidden lg:table-cell">
                       <span style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50' }} className="text-base font-normal">
-                        {contact.lifetime_value > 0 ? formatCurrency(contact.lifetime_value) : <span style={{ color: '#8A9BA6' }} className="text-xs font-sans">—</span>}
+                        {contact.lifetime_value > 0 ? formatCurrency(contact.lifetime_value) : <span style={{ color: '#74808B' }} className="text-xs font-sans">—</span>}
                       </span>
                     </td>
 
                     <td className="px-4 py-3">
                       <DropdownMenu>
                         <DropdownMenuTrigger>
-                          <div className="w-7 h-7 flex items-center justify-center transition-colors hover:bg-[#EDE8E2]" style={{ color: '#8A9BA6' }}>
+                          <div className="w-7 h-7 flex items-center justify-center transition-colors hover:bg-[#EDE8E2]" style={{ color: '#74808B' }}>
                             <MoreHorizontal className="w-4 h-4" />
                           </div>
                         </DropdownMenuTrigger>

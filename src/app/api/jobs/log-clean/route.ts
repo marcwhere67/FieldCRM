@@ -27,13 +27,14 @@ export async function POST(req: Request) {
 
   const { data: contact } = await supabase
     .from('contacts')
-    .select('id, turnover_rate')
+    .select('id, turnover_rate, turnover_description')
     .eq('id', contact_id)
     .eq('org_id', profile.org_id)
     .single()
   if (!contact) return jsonError('Contact not found', 404)
 
-  const title = description?.trim() || DEFAULT_TURNOVER_DESCRIPTION
+  const savedDescription = description?.trim() || null
+  const title = savedDescription || DEFAULT_TURNOVER_DESCRIPTION
 
   // Salt Air is not GST-registered, so turnover line items carry tax_rate 0.
   // The DB totals trigger recomputes subtotal/tax/total from these, so the
@@ -71,14 +72,20 @@ export async function POST(req: Request) {
 
   if (error) return jsonError(friendlyDbError(error), 400)
 
-  // Remember the rate so the next turnover for this client pre-fills. Silent
-  // on failure — the clean is already logged and that's the thing that matters.
-  if (remember_rate && Number(contact.turnover_rate) !== rate) {
-    await supabase
-      .from('contacts')
-      .update({ turnover_rate: rate })
-      .eq('id', contact_id)
-      .eq('org_id', profile.org_id)
+  // Remember the rate AND the line description so the next turnover for this
+  // client pre-fills the exact same billing line. Silent on failure — the clean
+  // is already logged and that's the thing that matters.
+  if (remember_rate) {
+    const patch: { turnover_rate?: number; turnover_description?: string | null } = {}
+    if (Number(contact.turnover_rate) !== rate) patch.turnover_rate = rate
+    if ((contact.turnover_description ?? null) !== savedDescription) patch.turnover_description = savedDescription
+    if (Object.keys(patch).length > 0) {
+      await supabase
+        .from('contacts')
+        .update(patch)
+        .eq('id', contact_id)
+        .eq('org_id', profile.org_id)
+    }
   }
 
   return NextResponse.json({ job })

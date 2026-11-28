@@ -5,6 +5,12 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Clock, LogIn, LogOut, Loader2 } from 'lucide-react'
 import { formatMinutes } from '@/lib/format'
+import { submitOrQueue } from '@/lib/offline/submit'
+
+// Prefix for an optimistic clock-in that was queued offline (no server
+// timesheet id yet). On clock-out we detect it to omit timesheetId (the server
+// falls back to the latest open session) and to chain the drain dependency.
+const PENDING = 'pending:'
 
 interface Props {
   jobId?: string
@@ -12,7 +18,7 @@ interface Props {
   activeTimesheet?: { id: string; clocked_in_at: string } | null
 }
 
-const C = { navy: '#2C3E50', sage: '#76A58F', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)' }
+const C = { navy: '#2C3E50', sage: '#76A58F', muted: '#74808B', border: 'rgba(44,62,80,0.09)' }
 
 function getGPS(timeout = 5000): Promise<{ lat: number; lng: number } | null> {
   return new Promise(resolve => {
@@ -41,43 +47,74 @@ export function ClockWidget({ jobId, jobTitle, activeTimesheet: initial }: Props
 
   async function clockIn() {
     setLoading(true)
-    const res = await fetch('/api/timeclock/punch', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'clock_in', lat: null, lng: null, jobId }),
-    })
-    const data = await res.json()
-    if (!res.ok) { toast.error(data.error ?? 'Failed to clock in'); setLoading(false); return }
-    setActive({ id: data.timesheetId, clocked_in_at: new Date().toISOString() })
-    toast.success('Clocked in')
-    setLoading(false)
-    router.refresh()
-    getGPS(4000).then(gps => {
-      if (gps) fetch('/api/timeclock/update-location', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timesheetId: data.timesheetId, lat: gps.lat, lng: gps.lng, field: 'clock_in' }),
-      }).catch(() => {})
-    })
+    try {
+      const result = await submitOrQueue<{ timesheetId: string }>({
+        kind: 'clock',
+        label: jobTitle ? `Clock in · ${jobTitle}` : 'Clock in',
+        url: '/api/timeclock/punch',
+        method: 'POST',
+        jsonBody: { action: 'clock_in', lat: null, lng: null, jobId },
+      })
+      // Live: use the real timesheet id. Queued: mark it pending until it syncs.
+      const id = result.data?.timesheetId ?? `${PENDING}${result.record!.id}`
+      setActive({ id, clocked_in_at: new Date().toISOString() })
+      toast.success(result.queued ? 'Clocked in — will sync when back online' : 'Clocked in')
+      router.refresh()
+      if (result.data?.timesheetId) {
+        const realId = result.data.timesheetId
+        getGPS(4000).then(gps => {
+          if (gps) fetch('/api/timeclock/update-location', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ timesheetId: realId, lat: gps.lat, lng: gps.lng, field: 'clock_in' }),
+          }).catch(() => {})
+        })
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to clock in')
+    } finally {
+      setLoading(false)
+    }
   }
 
   async function clockOut() {
     if (!active) return
     setLoading(true)
-    const res = await fetch('/api/timeclock/punch', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action: 'clock_out', lat: null, lng: null, timesheetId: active.id }),
-    })
-    const data = await res.json()
-    if (!res.ok) { toast.error(data.error ?? 'Failed to clock out'); setLoading(false); return }
-    const mins = data.totalMinutes ?? 0
-    toast.success(`Clocked out — ${mins > 0 ? formatMinutes(mins) : 'less than 1 min'} logged`)
-    setActive(null); setLoading(false)
-    router.refresh()
-    getGPS(4000).then(gps => {
-      if (gps && data.timesheetId) fetch('/api/timeclock/update-location', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ timesheetId: data.timesheetId, lat: gps.lat, lng: gps.lng, field: 'clock_out' }),
-      }).catch(() => {})
-    })
+    const pending = active.id.startsWith(PENDING)
+    const realId = pending ? undefined : active.id
+    try {
+      const result = await submitOrQueue<{ totalMinutes?: number; timesheetId?: string }>({
+        kind: 'clock',
+        label: 'Clock out',
+        url: '/api/timeclock/punch',
+        method: 'POST',
+        // Omit timesheetId when the clock-in is still pending — the server closes
+        // the latest open session. Chain the drain so clock-out never syncs
+        // before the clock-in that opened the session.
+        jsonBody: { action: 'clock_out', lat: null, lng: null, ...(realId ? { timesheetId: realId } : {}) },
+        dependsOn: pending ? active.id.slice(PENDING.length) : undefined,
+      })
+      if (result.queued) {
+        toast.success('Clocked out — will sync when back online')
+      } else {
+        const mins = result.data?.totalMinutes ?? 0
+        toast.success(`Clocked out — ${mins > 0 ? formatMinutes(mins) : 'less than 1 min'} logged`)
+      }
+      setActive(null)
+      router.refresh()
+      const realOut = result.data?.timesheetId
+      if (realOut) {
+        getGPS(4000).then(gps => {
+          if (gps) fetch('/api/timeclock/update-location', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ timesheetId: realOut, lat: gps.lat, lng: gps.lng, field: 'clock_out' }),
+          }).catch(() => {})
+        })
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to clock out')
+    } finally {
+      setLoading(false)
+    }
   }
 
   const elapsedStr = (() => {

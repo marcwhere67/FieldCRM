@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { LogExpenseModal } from './log-expense-modal'
 import { toast } from 'sonner'
 import { RevenueChart } from './revenue-chart'
@@ -11,14 +12,14 @@ import Link from 'next/link'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
 const CATEGORY_DOT: Record<string, string> = {
   Materials: '#3b82f6', Labour: '#8b5cf6', Equipment: '#7c3aed',
   Fuel: '#f59e0b', Vehicle: '#f97316', Marketing: '#ec4899',
-  Software: '#06b6d4', Insurance: '#14b8a6', Subcontractor: '#10b981', Other: '#8A9BA6',
+  Software: '#06b6d4', Insurance: '#14b8a6', Subcontractor: '#10b981', Other: '#74808B',
 }
 
 interface Invoice { id: string; invoice_number: string; status: string; total: number; amount_paid: number; due_date: string | null; paid_at: string | null; contacts: { first_name: string; last_name: string } | null }
@@ -33,7 +34,7 @@ export function FinancesView({ invoices, payments, initialExpenses, chartData, c
   const [deletingId, setDeletingId] = useState<string | null>(null)
 
   async function handleDeleteExpense(id: string) {
-    if (!confirm('Delete this expense?')) return
+    if (!(await confirmDialog({ message: 'Delete this expense?', danger: true, confirmText: 'Delete' }))) return
     setDeletingId(id)
     try {
       const res = await fetch(`/api/expenses/${id}`, { method: 'DELETE' })

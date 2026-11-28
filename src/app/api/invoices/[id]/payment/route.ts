@@ -16,6 +16,7 @@ import { captureError } from '@/lib/monitor'
 import {
   buildReceiptEmail, defaultReceiptMessage, defaultReceiptSubject, type EmailShell,
 } from '@/lib/emails/invoice-email'
+import { notifyPaymentReceived } from '@/lib/notifications'
 
 const SOURCE = 'api/invoices/[id]/payment'
 
@@ -162,6 +163,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const contact = Array.isArray(invoice.contacts) ? invoice.contacts[0] : invoice.contacts
   let receiptWarning: string | null = null
 
+  // Phone push to the office team (best-effort). Payment is already recorded.
+  void notifyPaymentReceived(profile.org_id, {
+    customerName: contact ? `${contact.first_name} ${contact.last_name}`.trim() : 'A customer',
+    amount: Number(payment.amount),
+    invoiceNumber: invoice.invoice_number,
+    fullyPaid,
+  })
+
   if (sendReceipt && contact?.email) {
     try {
       const { data: org } = await supabase
@@ -202,7 +211,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       shell.signatureHtml = await resolveSenderSignatureHtml(supabase, profile.id, profile.org_id, accessToken, {
         name: org?.name ?? null, phone: org?.phone ?? null, email: orgEmail, logoUrl: shell.logoUrl,
       })
-      const { html, text } = buildReceiptEmail({ message, shell, balanceHtml, balanceText })
+      // Review CTA on the receipt — direct link if the org set one, else a
+      // Google search for the business (lands on their listing to review).
+      const orgWithReview = org as (typeof org & { review_url?: string | null }) | null
+      const reviewUrl = orgWithReview?.review_url
+        || (org?.name ? `https://www.google.com/search?q=${encodeURIComponent(org.name + ' reviews')}` : null)
+      const { html, text } = buildReceiptEmail({ message, shell, balanceHtml, balanceText, reviewUrl })
 
       await sendEmailViaGmail(accessToken, fromHeader, contact.email, subject, html, text, [
         { filename: `${payment.receipt_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' },

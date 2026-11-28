@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { formatCurrency } from '@/lib/format'
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
 
-const C = { navy: '#2C3E50', sage: '#76A58F', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)' }
+const C = { navy: '#2C3E50', sage: '#76A58F', muted: '#74808B', border: 'rgba(44,62,80,0.09)' }
 
 export function FinancialOverview() {
   const [period, setPeriod] = useState('month')

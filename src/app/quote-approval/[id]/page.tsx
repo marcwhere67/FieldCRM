@@ -35,5 +35,13 @@ export default async function QuoteApprovalPage({ params }: { params: Promise<{ 
   // Fire-and-forget: logging a view must never delay or break rendering the quote.
   void recordQuoteEvent(supabase, quote, 'viewed', ip, userAgent)
 
+  // First open of a sent quote flips it to 'viewed' so staff can see it actually
+  // landed (the status chip + pipeline were previously stuck on 'sent' forever).
+  // Guarded to 'sent' so it never clobbers an approved/declined/converted quote.
+  if (quote.status === 'sent') {
+    void supabase.from('quotes').update({ status: 'viewed' }).eq('id', id).eq('status', 'sent')
+    quote.status = 'viewed'
+  }
+
   return <QuoteApproval quote={quote} org={org} />
 }

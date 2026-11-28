@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
@@ -11,6 +12,7 @@ import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-
 import { EditInvoiceModal } from '@/components/invoices/edit-invoice-modal'
 import { ShareDocButton } from '@/components/ui/share-doc-button'
 import { defaultReceiptMessage } from '@/lib/emails/invoice-email'
+import { resolveServiceAddress, type ServiceAddress } from '@/lib/address'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger
@@ -18,7 +20,7 @@ import {
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', subtle: 'rgba(44,62,80,0.08)',
+  fg: '#1C2A35', muted: '#74808B', subtle: 'rgba(44,62,80,0.08)',
   border: 'rgba(44,62,80,0.09)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -26,12 +28,15 @@ const STATUS_STYLE: Record<string, { bg: string; color: string; border: string }
   draft:   { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)' },
   sent:    { bg: 'rgba(37,99,235,0.07)',   color: '#2563eb', border: 'rgba(37,99,235,0.18)' },
   paid:    { bg: 'rgba(118,165,143,0.10)', color: '#5d8c76', border: 'rgba(118,165,143,0.28)' },
-  void:    { bg: 'rgba(44,62,80,0.06)',    color: '#8A9BA6', border: 'rgba(44,62,80,0.15)' },
+  void:    { bg: 'rgba(44,62,80,0.06)',    color: '#74808B', border: 'rgba(44,62,80,0.15)' },
   overdue: { bg: 'rgba(220,38,38,0.07)',   color: '#dc2626', border: 'rgba(220,38,38,0.18)' },
 }
 
 interface LineItem { description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
-interface Contact { id: string; first_name: string; last_name: string; email: string | null; phone: string | null }
+interface Contact {
+  id: string; first_name: string; last_name: string; email: string | null; phone: string | null
+  address_line1?: string | null; address_line2?: string | null; suburb?: string | null; state?: string | null; postcode?: string | null
+}
 interface Invoice {
   id: string; invoice_number: string | null; invoice_type: string; status: string
   amount_paid: number
@@ -39,6 +44,7 @@ interface Invoice {
   due_date: string | null; paid_at: string | null; sent_at: string | null; notes: string | null
   line_items: LineItem[]; stripe_payment_link: string | null; created_at: string
   job_id: string | null; quote_id: string | null
+  property_id?: string | null; service_address?: ServiceAddress | null
   contacts: Contact | Contact[] | null
   jobs: { id: string; title: string } | { id: string; title: string }[] | null
   quotes: { id: string; quote_number: string } | { id: string; quote_number: string }[] | null
@@ -97,7 +103,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
     if (wasSent) openReview()
   }
 
-  function markSent(override?: { subject: string; message: string }) {
+  function markSent(override?: { subject: string; message: string; cc?: string }) {
     if (!contact?.email) { toast.error('Contact has no email address'); return }
     startTransition(async () => {
       const res = await fetch(`/api/invoices/${invoice.id}/send`, {
@@ -154,7 +160,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
   }
 
   async function voidInvoice() {
-    if (!confirm('Void this invoice? This cannot be undone.')) return
+    if (!(await confirmDialog({ message: 'Void this invoice? This cannot be undone.', danger: true, confirmText: 'Void' }))) return
     startTransition(async () => {
       const { error } = await supabase.from('invoices').update({ status: 'void' }).eq('id', invoice.id)
       if (error) { toast.error('Failed to void'); return }
@@ -164,7 +170,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
 
   async function deleteInvoice() {
     if (!canDelete) { toast.error('Numbered invoices can’t be deleted — void it instead'); return }
-    if (!confirm('Delete this invoice? This cannot be undone.')) return
+    if (!(await confirmDialog({ message: 'Delete this invoice? This cannot be undone.', danger: true, confirmText: 'Delete' }))) return
     startTransition(async () => {
       const { error } = await supabase.from('invoices').delete().eq('id', invoice.id)
       if (error) { toast.error('Failed to delete'); return }
@@ -325,6 +331,16 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
             {contact ? (
               <>
                 <p style={{ color: C.navy, fontSize: 14, fontWeight: 500 }}>{contact.first_name} {contact.last_name}</p>
+                {(() => {
+                  const resolved = resolveServiceAddress(invoice.service_address, contact)
+                  if (!resolved) return null
+                  return (
+                    <div style={{ marginTop: 2 }}>
+                      {resolved.label && <p style={{ color: '#4A5A65', fontSize: 12, fontWeight: 500 }}>{resolved.label}</p>}
+                      {resolved.lines.map((l, i) => <p key={i} style={{ color: '#4A5A65', fontSize: 12 }}>{l}</p>)}
+                    </div>
+                  )
+                })()}
                 {contact.email && <p style={{ color: '#4A5A65', fontSize: 12, marginTop: 2 }}>{contact.email}</p>}
                 {contact.phone && <p style={{ color: '#4A5A65', fontSize: 12 }}>{contact.phone}</p>}
               </>
@@ -507,7 +523,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
         <SendEmailModal
           draft={emailDraft}
           sending={isPending}
-          onSend={(subject, message) => markSent({ subject, message })}
+          onSend={(subject, message, cc) => markSent({ subject, message, cc })}
           onClose={() => setEmailDraft(null)}
           previewUrl={`/api/invoices/${invoice.id}/preview`}
           pdfUrl={`/api/invoices/${invoice.id}/pdf`}
@@ -520,6 +536,9 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
           invoiceId={invoice.id}
           invoiceNumber={invoice.invoice_number}
           initialLines={invoice.line_items}
+          contactId={contact?.id ?? ''}
+          initialPropertyId={invoice.property_id}
+          initialServiceAddress={invoice.service_address}
           onClose={() => setShowEdit(false)}
           onSaved={onInvoiceEdited}
         />

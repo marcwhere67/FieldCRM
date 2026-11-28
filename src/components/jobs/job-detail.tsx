@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useRef, Suspense } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -35,7 +36,7 @@ const JobNotes = dynamic(() => import('@/components/jobs/job-notes').then(m => (
 
 const STATUS_STEPS = ['draft', 'scheduled', 'in_progress', 'completed', 'invoiced', 'paid']
 const STATUS_STYLE: Record<string, { bg: string; color: string; border: string; dot: string }> = {
-  draft:       { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)',    dot: '#8A9BA6' },
+  draft:       { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)',    dot: '#74808B' },
   scheduled:   { bg: 'rgba(37,99,235,0.07)',   color: '#2563eb', border: 'rgba(37,99,235,0.18)',   dot: '#2563eb' },
   in_progress: { bg: 'rgba(217,119,6,0.08)',   color: '#b45309', border: 'rgba(217,119,6,0.2)',    dot: '#f59e0b' },
   completed:   { bg: 'rgba(118,165,143,0.10)', color: '#5d8c76', border: 'rgba(118,165,143,0.28)', dot: '#76A58F' },
@@ -85,9 +86,9 @@ interface PropertyNote { id: string; step_id: string; note: string }
 
 const C = {
   card: { backgroundColor: '#fff', border: '1px solid rgba(44,62,80,0.09)', boxShadow: '0 1px 3px rgba(44,62,80,0.05),0 4px 14px rgba(44,62,80,0.04)' } as React.CSSProperties,
-  label: { color: '#8A9BA6', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' as const },
+  label: { color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase' as const },
   text: { color: '#1C2A35', fontSize: 13 },
-  muted: { color: '#8A9BA6', fontSize: 12 },
+  muted: { color: '#74808B', fontSize: 12 },
   divider: { borderTop: '1px solid rgba(44,62,80,0.08)' },
 }
 
@@ -156,7 +157,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
   }
 
   async function deleteJob() {
-    if (!confirm('Delete this job? This cannot be undone.')) return
+    if (!(await confirmDialog({ message: 'Delete this job? This cannot be undone.', danger: true, confirmText: 'Delete' }))) return
     const { error } = await supabase.from('jobs').delete().eq('id', job.id)
     if (error) { toast.error('Failed to delete job'); return }
     toast.success('Job deleted'); router.push('/jobs')
@@ -176,6 +177,12 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
     if (error) { toast.error(error.message.includes('cleaning procedure') ? error.message : 'Failed to update status'); setStatus(job.status) }
     else {
       toast.success(`Job marked as ${newStatus.replace('_', ' ')}`)
+      // Notify the office a job is done & ready to invoice (fire-and-forget).
+      if (newStatus === 'completed') {
+        fetch(`/api/jobs/${job.id}/notify`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ event: 'completed' }),
+        }).catch(() => {})
+      }
       // Regulars on a Service Agreement invoice themselves automatically on completion — no manual Create Invoice / Send.
       if (newStatus === 'completed' && job.service_agreement_id && !invoice) {
         setStatus('invoiced')
@@ -256,6 +263,24 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
     router.push(`/invoices/${data.id}`)
   }
 
+  // One tap: create the invoice AND email it to the client (any completed job).
+  async function createAndSendInvoice() {
+    setCreatingInvoice(true)
+    const res = await fetch(`/api/jobs/${job.id}/complete-and-invoice`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ force: true }),
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok || (!data?.id && !data?.skipped)) {
+      toast.error(data?.error ?? 'Failed to create & send invoice')
+      setCreatingInvoice(false)
+      return
+    }
+    if (data?.sent) toast.success('Invoice created and emailed to the client')
+    else toast.warning(data?.warning ?? 'Invoice created — send it manually from the invoice')
+    if (data?.id) router.push(`/invoices/${data.id}`)
+    else { setCreatingInvoice(false); router.refresh() }
+  }
+
   function downloadCalendarInvite() {
     if (!job.scheduled_start) return
     const start = new Date(job.scheduled_start)
@@ -293,7 +318,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
         .proc-tick { animation: proc-tick-pop 200ms cubic-bezier(0.34,1.56,0.64,1) }
       `}</style>
       {/* Back */}
-      <Link href="/jobs" style={{ color: '#8A9BA6' }} className="inline-flex items-center gap-1.5 text-xs hover:text-[#2C3E50] transition-colors">
+      <Link href="/jobs" style={{ color: '#74808B' }} className="inline-flex items-center gap-1.5 text-xs hover:text-[#2C3E50] transition-colors">
         <ChevronLeft className="w-3.5 h-3.5" />Back to jobs
       </Link>
 
@@ -302,7 +327,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 mb-1.5">
-              <span style={{ color: '#8A9BA6', fontFamily: 'monospace', fontSize: 11 }}>{job.job_number}</span>
+              <span style={{ color: '#74808B', fontFamily: 'monospace', fontSize: 11 }}>{job.job_number}</span>
               {job.job_type === 'recurring' && (
                 <span style={{ color: '#76A58F', fontSize: 9, letterSpacing: '0.1em', border: '1px solid rgba(118,165,143,0.3)', padding: '1px 6px' }} className="uppercase">Recurring</span>
               )}
@@ -344,7 +369,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                       ? { backgroundColor: sStyle.bg, color: sStyle.color, border: `1px solid ${sStyle.border}`, letterSpacing: '0.08em' }
                       : isDone
                       ? { color: '#76A58F', letterSpacing: '0.08em' }
-                      : { color: isClickable ? '#8A9BA6' : 'rgba(44,62,80,0.2)', letterSpacing: '0.08em' }
+                      : { color: isClickable ? '#74808B' : 'rgba(44,62,80,0.2)', letterSpacing: '0.08em' }
                     }
                     className="px-3 py-1.5 text-[10px] uppercase font-normal whitespace-nowrap transition-all hover:opacity-80 disabled:pointer-events-none"
                   >
@@ -370,7 +395,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
             ['admin', 'manager'].includes(userRole) && (
               <div style={C.card} className="p-5">
                 <div className="flex items-center gap-2 mb-3">
-                  <ClipboardCheck className="w-4 h-4" style={{ color: '#8A9BA6' }} />
+                  <ClipboardCheck className="w-4 h-4" style={{ color: '#74808B' }} />
                   <p style={C.label}>Cleaning Procedure</p>
                 </div>
                 <p style={C.muted} className="mb-3">No clean type set — attach a standard procedure checklist to this job.</p>
@@ -389,7 +414,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
           ) : !procedure ? (
             <div style={C.card} className="p-5">
               <div className="flex items-center gap-2">
-                <ClipboardCheck className="w-4 h-4" style={{ color: '#8A9BA6' }} />
+                <ClipboardCheck className="w-4 h-4" style={{ color: '#74808B' }} />
                 <p style={C.label}>Cleaning Procedure</p>
               </div>
               <p style={C.muted} className="mt-2">No active procedure configured for this clean type yet — set one up in Admin → Procedures.</p>
@@ -398,7 +423,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
             <div style={C.card} className="p-5">
               <div className="flex items-center justify-between mb-4">
                 <div className="flex items-center gap-3">
-                  <ClipboardCheck className="w-4 h-4" style={{ color: allRequiredDone ? '#76A58F' : '#8A9BA6' }} />
+                  <ClipboardCheck className="w-4 h-4" style={{ color: allRequiredDone ? '#76A58F' : '#74808B' }} />
                   <p style={C.label}>{procedure.title}</p>
                   {requiredStepCount > 0 && (
                     allRequiredDone
@@ -416,7 +441,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                 ? <p style={C.muted}>No steps in this procedure yet</p>
                 : groupedProcedureSteps.map(({ area, steps }) => (
                     <div key={area} className="mb-3">
-                      <p style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 4 }}>{AREA_LABELS[area]}</p>
+                      <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', marginBottom: 4 }}>{AREA_LABELS[area]}</p>
                       <div className="space-y-0.5">
                         {steps.map(step => {
                           const p = progress.find(pr => pr.step_id === step.id)
@@ -447,18 +472,18 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                                   )}
                                   <span className="flex-1 min-w-0">
                                     <span className="flex items-center gap-2 flex-wrap">
-                                      <span style={{ color: done ? '#8A9BA6' : '#1C2A35', fontSize: 14, textDecoration: done ? 'line-through' : 'none', transition: 'color 160ms ease' }}>{step.title}</span>
-                                      {!step.is_required && <span style={{ color: '#8A9BA6', fontSize: 9, letterSpacing: '0.06em', border: '1px solid rgba(44,62,80,0.09)', padding: '1px 5px' }} className="uppercase">Optional</span>}
+                                      <span style={{ color: done ? '#74808B' : '#1C2A35', fontSize: 14, textDecoration: done ? 'line-through' : 'none', transition: 'color 160ms ease' }}>{step.title}</span>
+                                      {!step.is_required && <span style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.06em', border: '1px solid rgba(44,62,80,0.09)', padding: '1px 5px' }} className="uppercase">Optional</span>}
                                     </span>
                                     {done && p?.completed_at && (
-                                      <span style={{ color: '#8A9BA6', fontSize: 10, marginTop: 2 }} className="block">{formatDateTime(p.completed_at)}{p.proof_photo_path ? ' · proof attached' : ''}</span>
+                                      <span style={{ color: '#74808B', fontSize: 10, marginTop: 2 }} className="block">{formatDateTime(p.completed_at)}{p.proof_photo_path ? ' · proof attached' : ''}</span>
                                     )}
                                   </span>
                                 </button>
                                 <input ref={el => { procFileInputs.current[step.id] = el }} type="file" accept="image/*" hidden
                                   onChange={e => { const f = e.target.files?.[0]; if (f) uploadProofPhoto(step.id, f); e.target.value = '' }} />
                                 <button onClick={() => procFileInputs.current[step.id]?.click()} title="Add proof photo"
-                                  style={{ color: p?.proof_photo_path ? '#76A58F' : '#8A9BA6' }}
+                                  style={{ color: p?.proof_photo_path ? '#76A58F' : '#74808B' }}
                                   className="shrink-0 w-11 h-11 flex items-center justify-center hover:text-[#76A58F] active:bg-[#F5F0EB] transition-colors">
                                   <Camera className="w-4 h-4" />
                                 </button>
@@ -479,7 +504,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                                       style={{ backgroundColor: '#76A58F', color: '#fff', fontSize: 11, letterSpacing: '0.05em', padding: '5px 12px', borderRadius: 4 }}
                                       className="uppercase disabled:opacity-50">{savingNote ? 'Saving…' : 'Save'}</button>
                                     <button onClick={() => setEditingNote(null)} disabled={savingNote}
-                                      style={{ color: '#8A9BA6', fontSize: 11, letterSpacing: '0.05em', padding: '5px 8px' }} className="uppercase">Cancel</button>
+                                      style={{ color: '#74808B', fontSize: 11, letterSpacing: '0.05em', padding: '5px 8px' }} className="uppercase">Cancel</button>
                                   </div>
                                 </div>
                               ) : note ? (
@@ -491,7 +516,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                                 </button>
                               ) : (
                                 <button onClick={() => startEditNote(step.id)}
-                                  style={{ color: '#8A9BA6', fontSize: 11 }}
+                                  style={{ color: '#74808B', fontSize: 11 }}
                                   className="ml-1 mb-1.5 mt-0.5 inline-flex items-center gap-1 hover:text-[#76A58F] transition-colors">
                                   <Pin className="w-3 h-3" /> Add property note
                                 </button>
@@ -539,7 +564,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                           className="group-hover:opacity-90 transition-opacity" />
                       </div>
                       <p style={{ color: '#4A5A65', fontSize: 11, lineHeight: 1.3 }} className="mt-1.5 line-clamp-2">{step.title}</p>
-                      {p!.completed_at && <p style={{ color: '#8A9BA6', fontSize: 10 }}>{formatDateTime(p!.completed_at)}</p>}
+                      {p!.completed_at && <p style={{ color: '#74808B', fontSize: 10 }}>{formatDateTime(p!.completed_at)}</p>}
                     </a>
                   ))}
                 </div>
@@ -571,9 +596,9 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                         ? <CheckSquare className="w-4 h-4 shrink-0 mt-0.5" style={{ color: '#76A58F' }} />
                         : <Square className="w-4 h-4 shrink-0 mt-0.5" style={{ color: 'rgba(44,62,80,0.2)' }} />}
                       <div className="flex-1 min-w-0">
-                        <span style={{ color: item.completed ? '#8A9BA6' : '#1C2A35', fontSize: 13, textDecoration: item.completed ? 'line-through' : 'none' }}>{item.label}</span>
+                        <span style={{ color: item.completed ? '#74808B' : '#1C2A35', fontSize: 13, textDecoration: item.completed ? 'line-through' : 'none' }}>{item.label}</span>
                         {item.completed && item.completed_by && (
-                          <p style={{ color: '#8A9BA6', fontSize: 10, marginTop: 2 }}>{item.completed_by} · {item.completed_at ? formatDateTime(item.completed_at) : ''}</p>
+                          <p style={{ color: '#74808B', fontSize: 10, marginTop: 2 }}>{item.completed_by} · {item.completed_at ? formatDateTime(item.completed_at) : ''}</p>
                         )}
                       </div>
                     </button>
@@ -677,7 +702,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                           <p style={C.muted}>{formatDateTime(t.clocked_in_at)} → {t.clocked_out_at ? formatDateTime(t.clocked_out_at) : 'Active'}</p>
                         </div>
                         <div className="flex items-center gap-1.5" style={{ color: '#4A5A65', fontSize: 13 }}>
-                          <Timer className="w-3.5 h-3.5" style={{ color: '#8A9BA6' }} />
+                          <Timer className="w-3.5 h-3.5" style={{ color: '#74808B' }} />
                           {formatMinutes(t.total_minutes)}
                         </div>
                       </div>
@@ -705,12 +730,12 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                 <div className="pt-3 space-y-2">
                   {contact.phone && (
                     <a href={`tel:${contact.phone}`} style={C.muted} className="flex items-center gap-2 hover:text-[#2C3E50] transition-colors">
-                      <Phone className="w-3.5 h-3.5" style={{ color: '#8A9BA6' }} />{contact.phone}
+                      <Phone className="w-3.5 h-3.5" style={{ color: '#74808B' }} />{contact.phone}
                     </a>
                   )}
                   {contact.email && (
                     <a href={`mailto:${contact.email}`} style={C.muted} className="flex items-center gap-2 hover:text-[#2C3E50] transition-colors truncate">
-                      <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: '#8A9BA6' }} /><span className="truncate">{contact.email}</span>
+                      <Mail className="w-3.5 h-3.5 shrink-0" style={{ color: '#74808B' }} /><span className="truncate">{contact.email}</span>
                     </a>
                   )}
                 </div>
@@ -792,7 +817,7 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                         <div style={{ width: 28, height: 28, backgroundColor: col.bg, color: col.color, fontSize: 10, fontWeight: 500, flexShrink: 0 }} className="flex items-center justify-center">{initials}</div>
                         <div>
                           <p style={C.text}>{m.full_name}</p>
-                          <p style={{ color: '#8A9BA6', fontSize: 10, letterSpacing: '0.05em', textTransform: 'uppercase' }}>{m.role}</p>
+                          <p style={{ color: '#74808B', fontSize: 10, letterSpacing: '0.05em', textTransform: 'uppercase' }}>{m.role}</p>
                         </div>
                       </div>
                     )
@@ -809,24 +834,24 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                 {quote && (
                   <Link href={`/quotes/${quote.id}`} style={{ borderBottom: '1px solid rgba(44,62,80,0.06)' }} className="flex items-center justify-between py-2.5 hover:bg-[#F5F0EB] px-1 group transition-colors">
                     <div className="flex items-center gap-2">
-                      <FileText className="w-3.5 h-3.5" style={{ color: '#8A9BA6' }} />
+                      <FileText className="w-3.5 h-3.5" style={{ color: '#74808B' }} />
                       <span style={C.text} className="group-hover:text-[#76A58F] transition-colors">{quote.quote_number}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: 15 }}>{formatCurrency(quote.total)}</span>
-                      <ChevronRight className="w-3.5 h-3.5" style={{ color: '#8A9BA6' }} />
+                      <ChevronRight className="w-3.5 h-3.5" style={{ color: '#74808B' }} />
                     </div>
                   </Link>
                 )}
                 {invoice && (
                   <Link href={`/invoices/${invoice.id}`} className="flex items-center justify-between py-2.5 hover:bg-[#F5F0EB] px-1 group transition-colors">
                     <div className="flex items-center gap-2">
-                      <Receipt className="w-3.5 h-3.5" style={{ color: '#8A9BA6' }} />
+                      <Receipt className="w-3.5 h-3.5" style={{ color: '#74808B' }} />
                       <span style={C.text} className="group-hover:text-[#76A58F] transition-colors">{invoice.invoice_number}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: 15 }}>{formatCurrency(invoice.total)}</span>
-                      <ChevronRight className="w-3.5 h-3.5" style={{ color: '#8A9BA6' }} />
+                      <ChevronRight className="w-3.5 h-3.5" style={{ color: '#74808B' }} />
                     </div>
                   </Link>
                 )}
@@ -837,9 +862,14 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
           {/* Actions */}
           <div className="space-y-2">
             {status === 'completed' && !invoice && ['admin', 'manager'].includes(userRole) && (
-              <button onClick={createInvoice} disabled={creatingInvoice} style={{ backgroundColor: '#2C3E50', color: '#fff', letterSpacing: '0.1em', width: '100%', padding: '10px 16px', fontSize: 11 }} className="uppercase flex items-center justify-center gap-2 hover:opacity-80 transition-opacity disabled:opacity-50">
-                <Receipt className="w-3.5 h-3.5" />{creatingInvoice ? 'Creating…' : 'Create Invoice'}
-              </button>
+              <>
+                <button onClick={createAndSendInvoice} disabled={creatingInvoice} style={{ backgroundColor: '#2C3E50', color: '#fff', letterSpacing: '0.1em', width: '100%', padding: '10px 16px', fontSize: 11 }} className="uppercase flex items-center justify-center gap-2 hover:opacity-80 transition-opacity disabled:opacity-50">
+                  <Receipt className="w-3.5 h-3.5" />{creatingInvoice ? 'Working…' : 'Create & send invoice'}
+                </button>
+                <button onClick={createInvoice} disabled={creatingInvoice} style={{ border: '1px solid rgba(44,62,80,0.15)', color: '#4A5A65', letterSpacing: '0.1em', width: '100%', padding: '10px 16px', fontSize: 11, backgroundColor: '#fff' }} className="uppercase flex items-center justify-center gap-2 hover:bg-[#F5F0EB] transition-colors disabled:opacity-50">
+                  {creatingInvoice ? 'Working…' : 'Create draft only'}
+                </button>
+              </>
             )}
             <Link href={`/clock?job=${job.id}`} style={{ display: 'block' }}>
               <button style={{ border: '1px solid rgba(44,62,80,0.15)', color: '#4A5A65', letterSpacing: '0.1em', width: '100%', padding: '10px 16px', fontSize: 11, backgroundColor: '#fff' }} className="uppercase flex items-center justify-center gap-2 hover:bg-[#F5F0EB] transition-colors">

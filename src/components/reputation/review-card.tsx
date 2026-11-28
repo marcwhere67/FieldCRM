@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { toast } from 'sonner'
 import { Star, ChevronDown, ChevronUp, Send, Trash2, CheckCircle } from 'lucide-react'
 import { formatDate } from '@/lib/format'
@@ -22,7 +23,7 @@ interface Review {
 
 const C = {
   cream: '#F5F0EB', navy: '#2C3E50', sage: '#76A58F',
-  fg: '#1C2A35', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)',
+  fg: '#1C2A35', muted: '#74808B', border: 'rgba(44,62,80,0.09)',
   serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
@@ -91,7 +92,7 @@ export function ReviewCard({ review, canManage, onUpdate, onDelete }: Props) {
   }
 
   async function handleDelete() {
-    if (!confirm('Delete this review?')) return
+    if (!(await confirmDialog({ message: 'Delete this review?', danger: true, confirmText: 'Delete' }))) return
     setDeleting(true)
     try {
       const res = await fetch(`/api/reviews/${review.id}`, { method: 'DELETE' })

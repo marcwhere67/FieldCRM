@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 
 interface Props { conversationId: string; onDraft: (text: string) => void }
 
-const C = { navy: '#2C3E50', muted: '#8A9BA6', border: 'rgba(44,62,80,0.09)' }
+const C = { navy: '#2C3E50', muted: '#74808B', border: 'rgba(44,62,80,0.09)' }
 
 export function DraftReplyButton({ conversationId, onDraft }: Props) {
   const [loading, setLoading] = useState(false)
