@@ -679,7 +679,10 @@ export function QuoteCalculator({ contacts = [], orgId }: { contacts?: CalcConta
   }))
   const editExtLine = (key: string, patch: { description?: string; price?: number }) =>
     setExtLineEdits(prev => ({ ...prev, [key]: { ...prev[key], ...patch } }))
-  const extComputedSubtotal = round2(extItems.reduce((s, i) => s + i.price, 0))
+  const extRawSubtotal = round2(extItems.reduce((s, i) => s + i.price, 0))
+  const extCalloutMin = 200
+  const extFloorApplied = extRawSubtotal > 0 && extRawSubtotal < extCalloutMin
+  const extComputedSubtotal = extFloorApplied ? extCalloutMin : extRawSubtotal
   const extOverride = ext.overrideTotal.trim() === '' ? null : Math.max(0, parseFloat(ext.overrideTotal) || 0)
   const extOverridden = extOverride !== null
   const extSubtotal = extOverride ?? extComputedSubtotal     // ex GST
@@ -1153,6 +1156,10 @@ export function QuoteCalculator({ contacts = [], orgId }: { contacts?: CalcConta
                     {extOverridden ? 'Overriding the calculated total — quote goes out as one summary line.' : `Leave blank to use the calculated ${fmt(extComputedSubtotal)}.`}
                   </p>
                 </div>
+
+                {extFloorApplied && !extOverridden && (
+                  <p style={{ color: '#b45309', fontSize: 10, marginTop: 8, lineHeight: 1.4 }}>Minimum call-out fee of {fmt(extCalloutMin)} applied.</p>
+                )}
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: `1px solid ${C.border}`, paddingTop: 12, marginTop: 8 }}>
                   <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total (ex. GST)</span>

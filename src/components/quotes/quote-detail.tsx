@@ -174,13 +174,15 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
       }).select('id').single()
       if (error || !job) { toast.error('Failed to convert to job'); return }
       if (quote.deposit_type !== 'none' && quote.deposit_amount > 0) {
-        await supabase.from('invoices').insert({
+        const { data: depInv } = await supabase.from('invoices').insert({
           org_id: orgId, contact_id: contact?.id, job_id: job.id, quote_id: quote.id,
-          invoice_type: 'deposit', status: 'sent',
+          invoice_type: 'deposit', status: 'draft',
           line_items: [{ description: `Deposit for ${quote.quote_number}`, quantity: 1, unit_price: quote.deposit_amount, tax_rate: 0, subtotal: quote.deposit_amount }],
-          
           due_date: melbourneDateOnly(new Date(Date.now() + 7 * 86400000)),
-        })
+        }).select('id').single()
+        if (depInv) {
+          await supabase.rpc('finalize_invoice_number', { p_invoice_id: depInv.id })
+        }
       }
       await supabase.from('quotes').update({ status: 'converted' }).eq('id', quote.id)
       toast.success(

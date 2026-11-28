@@ -219,16 +219,9 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
         <div className="flex items-center gap-2 flex-wrap">
           {canSend && (
             <button onClick={openReview} disabled={isPending || loadingDraft}
-              style={{ border: `1px solid ${C.border}`, color: '#4A5A65', backgroundColor: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em' }}
-              className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity disabled:opacity-40">
-              <Pencil className="w-3.5 h-3.5" />{loadingDraft ? 'Loading…' : 'Review & send'}
-            </button>
-          )}
-          {canSend && (
-            <button onClick={() => markSent()} disabled={isPending}
               style={{ backgroundColor: '#2563eb', color: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em' }}
               className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity disabled:opacity-40">
-              <Send className="w-3.5 h-3.5" />{isPending ? 'Sending…' : 'Send invoice'}
+              <Send className="w-3.5 h-3.5" />{loadingDraft ? 'Loading…' : 'Send invoice'}
             </button>
           )}
           {canMarkPaid && (
