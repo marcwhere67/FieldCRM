@@ -310,30 +310,32 @@ export function QuoteDetail({ quote, services, products = [], contacts, org, org
               Approved by the client{quote.deposit_amount > 0 ? ` — a ${formatCurrency(quote.deposit_amount)} deposit invoice will be created` : ''}. Ready to schedule.
             </span>
           </div>
-          <div className="flex items-end gap-3 flex-wrap">
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginBottom: 10 }}>
             <div>
               <span style={schedLabel}>Date</span>
               <input type="date" value={schedDate} min={melbourneDateOnly()} onChange={e => setSchedDate(e.target.value)}
-                style={{ ...schedInput, width: 150 }} />
+                style={{ ...schedInput, width: '100%' }} />
             </div>
             <div>
               <span style={schedLabel}>Start</span>
               <input type="time" value={schedTime} onChange={e => setSchedTime(e.target.value)}
-                style={{ ...schedInput, width: 110 }} />
+                style={{ ...schedInput, width: '100%' }} />
             </div>
             <div>
               <span style={schedLabel}>Duration (min)</span>
               <input type="number" min={15} step={15} value={schedDuration}
-                onChange={e => setSchedDuration(Number(e.target.value) || 120)} style={{ ...schedInput, width: 110 }} />
+                onChange={e => setSchedDuration(Number(e.target.value) || 120)} style={{ ...schedInput, width: '100%' }} />
             </div>
+          </div>
+          <div className="flex items-center gap-3">
             <button onClick={convertToJob} disabled={isPending}
               style={{ backgroundColor: C.navy, color: '#fff', border: 'none', height: 34, padding: '0 16px', fontSize: 11, letterSpacing: '0.08em', flexShrink: 0 }}
               className="inline-flex items-center gap-1.5 uppercase hover:opacity-90 transition-opacity disabled:opacity-40">
               <CheckCircle className="w-3.5 h-3.5" />
               {isPending ? 'Creating…' : schedDate ? 'Create & schedule' : 'Create the job'}
             </button>
-            <span style={{ color: '#3f6b57', fontSize: 11, opacity: 0.75, paddingBottom: 9 }}>
-              {schedDate ? 'Goes straight onto the calendar.' : 'No date? It lands in “needs scheduling” on the Schedule page.'}
+            <span style={{ color: '#3f6b57', fontSize: 11, opacity: 0.75 }}>
+              {schedDate ? 'Goes straight onto the calendar.' : 'No date? Lands in "needs scheduling".'}
             </span>
           </div>
         </div>

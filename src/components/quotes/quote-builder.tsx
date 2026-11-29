@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import { formatCurrency, melbourneDateOnly, formatDate } from '@/lib/format'
 import { computeTotals, lineSubtotal, depositAmount as calcDeposit, roundMoney } from '@/lib/money'
 import { melbourneToUtcISO } from '@/lib/recurring'
-import { Plus, Trash2, ChevronLeft, Send, Save, Pencil, DoorOpen, Sparkles, CalendarCheck, ChevronDown } from 'lucide-react'
+import { Plus, Trash2, ChevronLeft, Send, Save, Pencil, DoorOpen, Sparkles, CalendarCheck, ChevronDown, StickyNote } from 'lucide-react'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
 import Link from 'next/link'
 import { AiQuoteAssist } from '@/components/ai/ai-quote-assist'
@@ -93,8 +93,8 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
   const [lineItems, setLineItems] = useState<LineItem[]>(rawInitLines.filter(l => !l.is_discount))
   const [discountType, setDiscountType] = useState<'none' | 'percentage' | 'fixed'>(initDiscountLine?.discount_type ?? 'none')
   const [discountValue, setDiscountValue] = useState<number>(initDiscountLine?.discount_value ?? 0)
-  // Which line is being AI-polished (index), 'all' for the whole quote, or null.
   const [polishingIdx, setPolishingIdx] = useState<number | 'all' | null>(null)
+  const [showNote, setShowNote] = useState<string | null>(null)
   const [notes, setNotes] = useState(existingQuote?.notes_client ?? '')
   const [internalNotes, setInternalNotes] = useState(existingQuote?.notes_internal ?? '')
   const [validDays, setValidDays] = useState(14)
@@ -461,25 +461,11 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
 
             {/* Items table */}
             {lineItems.length > 0 && (
-              <div className="space-y-2">
+              <div className="space-y-1.5">
                 {lineItems.map((item, i) => (
-                  <div key={i} style={{ padding: '10px 8px', backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8', border: `1px solid ${C.border}` }}>
-                    {/* Item name (plain text) with delete */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4 }}>
-                      <span style={{ color: C.navy, fontSize: 13, fontWeight: 500, flex: 1, minWidth: 0 }} className="truncate">
-                        {item.description.split('\n')[0] || 'Untitled item'}
-                      </span>
-                      <button type="button" onClick={() => polishLine(i)} disabled={polishingIdx !== null || !item.description.trim()} title="Polish wording with AI"
-                        style={{ flexShrink: 0, color: C.sage, background: 'none', border: 'none', cursor: polishingIdx !== null || !item.description.trim() ? 'default' : 'pointer', padding: 2, opacity: polishingIdx !== null || !item.description.trim() ? 0.35 : 1 }}
-                        className="hover:opacity-70 transition-opacity">
-                        <Sparkles style={{ width: 13, height: 13, animation: polishingIdx === i ? 'pulse 1s ease-in-out infinite' : undefined }} />
-                      </button>
-                      <button onClick={() => removeLine(i)} style={{ flexShrink: 0, color: C.muted, background: 'none', border: 'none', cursor: 'pointer', padding: 2 }} className="hover:opacity-70 transition-opacity">
-                        <Trash2 style={{ width: 13, height: 13 }} />
-                      </button>
-                    </div>
-                    {/* Qty / Price / Total row */}
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                  <div key={i} style={{ padding: '8px 8px', backgroundColor: '#fff', border: `1px solid ${C.border}` }}>
+                    {/* Qty / Price / Total + delete */}
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 2 }}>
                         <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Qty</span>
                         <input type="number" value={item.quantity} onChange={e => updateLine(i, 'quantity', parseFloat(e.target.value) || 0)} min="0"
@@ -491,13 +477,32 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
                           style={{ ...inp, width: 72, padding: '3px 6px', fontSize: 12, textAlign: 'right' }} />
                       </div>
                       <span style={{ marginLeft: 'auto', color: C.navy, fontSize: 12, fontWeight: 500 }}>{formatCurrency(item.subtotal)}</span>
+                      <button type="button" onClick={() => { const show = `note-${i}`; setShowNote(prev => prev === show ? null : show) }}
+                        title={item.internal_note ? 'Edit internal note' : 'Add internal note'}
+                        style={{ flexShrink: 0, color: item.internal_note ? '#b45309' : C.muted, background: 'none', border: 'none', cursor: 'pointer', padding: 2, opacity: 0.7 }}
+                        className="hover:opacity-100 transition-opacity">
+                        <StickyNote style={{ width: 12, height: 12 }} />
+                      </button>
+                      <button onClick={() => removeLine(i)} style={{ flexShrink: 0, color: C.muted, background: 'none', border: 'none', cursor: 'pointer', padding: 2 }} className="hover:opacity-70 transition-opacity">
+                        <Trash2 style={{ width: 12, height: 12 }} />
+                      </button>
                     </div>
-                    {/* Description textarea underneath */}
-                    <textarea value={item.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder="Item description" rows={2}
-                      style={{ ...inp, marginTop: 6, padding: '5px 8px', fontSize: 12, lineHeight: 1.4, minHeight: 34, resize: 'vertical' }} />
-                    <input value={item.internal_note ?? ''} onChange={e => updateLine(i, 'internal_note', e.target.value)}
-                      placeholder="Internal note — hidden from client (e.g. 25 panes)"
-                      style={{ ...inp, marginTop: 4, padding: '4px 8px', fontSize: 11, color: C.muted, backgroundColor: '#FAFAF8' }} />
+                    {/* Description + polish button */}
+                    <div style={{ position: 'relative', marginTop: 6 }}>
+                      <textarea value={item.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder="Item description" rows={2}
+                        style={{ ...inp, padding: '5px 30px 5px 8px', fontSize: 12, lineHeight: 1.4, minHeight: 34, resize: 'vertical' }} />
+                      <button type="button" onClick={() => polishLine(i)} disabled={polishingIdx !== null || !item.description.trim()} title="Polish wording with AI"
+                        style={{ position: 'absolute', top: 6, right: 6, color: C.sage, background: 'none', border: 'none', cursor: polishingIdx !== null || !item.description.trim() ? 'default' : 'pointer', padding: 2, opacity: polishingIdx !== null || !item.description.trim() ? 0.3 : 0.7 }}
+                        className="hover:opacity-100 transition-opacity">
+                        <Sparkles style={{ width: 13, height: 13, animation: polishingIdx === i ? 'pulse 1s ease-in-out infinite' : undefined }} />
+                      </button>
+                    </div>
+                    {/* Internal note — toggled */}
+                    {(showNote === `note-${i}` || item.internal_note) && (
+                      <input value={item.internal_note ?? ''} onChange={e => updateLine(i, 'internal_note', e.target.value)}
+                        placeholder="Internal note — hidden from client (e.g. 25 panes)"
+                        style={{ ...inp, marginTop: 4, padding: '4px 8px', fontSize: 11, color: C.muted, backgroundColor: '#FAFAF8' }} />
+                    )}
                   </div>
                 ))}
               </div>

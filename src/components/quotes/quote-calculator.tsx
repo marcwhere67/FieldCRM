@@ -170,6 +170,8 @@ interface ExteriorInputs {
   concreteDesc: string; concretePrice: number
   gstRegistered: boolean
   overrideTotal: string   // master override — empty = use computed subtotal
+  scopeNotes: string
+  internalNotes: string
 }
 
 // Editable rate card. Defaults seeded from Salt Air's quoted figures; the quoter
@@ -204,6 +206,8 @@ const DEFAULT_EXTERIOR_INPUTS: ExteriorInputs = {
   concreteDesc: '', concretePrice: 0,
   gstRegistered: false,
   overrideTotal: '',
+  scopeNotes: '',
+  internalNotes: '',
 }
 
 // Windows are priced per side: a call-out minimum up to the first tier of panes,
@@ -1111,42 +1115,94 @@ export function QuoteCalculator({ contacts = [], orgId }: { contacts?: CalcConta
 
             {/* Price + override (sticky on desktop) */}
             <div className="lg:sticky lg:top-6 space-y-4">
-              <div style={{ backgroundColor: '#fff', border: `1px solid rgba(118,165,143,0.35)`, borderTop: `3px solid ${C.sage}`, borderRadius: 0, padding: 20 }}>
-                <p style={{ color: C.muted, fontSize: 10, letterSpacing: '0.16em', textTransform: 'uppercase', marginBottom: 14 }}>Exterior Quote</p>
-                <div>
-                  {extItems.length === 0 ? (
-                    <p style={{ color: C.muted, fontSize: 12, padding: '8px 0' }}>Add services on the left to build the quote.</p>
-                  ) : (
-                    extItems.map(it => (
-                      <div key={it.key} style={{ padding: '8px 0', borderBottom: `1px solid ${C.border}` }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                          <textarea value={it.description} onChange={e => editExtLine(it.key, { description: e.target.value })} rows={2}
-                            style={{ flex: 1, border: `1px solid ${C.border}`, borderRadius: 0, padding: '6px 8px', fontSize: 12, color: C.fg, lineHeight: 1.4, resize: 'vertical', outline: 'none' }} />
-                          {it.quantity && it.quantity > 1 && (
-                            <span style={{ color: C.sage, fontSize: 11, fontWeight: 600, flexShrink: 0 }}>×{it.quantity}</span>
-                          )}
-                        </div>
-                        {it.scopeDesc && (
-                          <p style={{ color: C.muted, fontSize: 10, lineHeight: 1.4, marginTop: 4, paddingLeft: 2, fontStyle: 'italic' }}>{it.scopeDesc}</p>
-                        )}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 6, marginTop: 4 }}>
-                          <span style={{ color: C.muted, fontSize: 11 }}>$</span>
-                          <input type="number" min={0} step="0.01" value={it.price} onChange={e => editExtLine(it.key, { price: Math.max(0, parseFloat(e.target.value) || 0) })}
-                            style={{ width: 92, textAlign: 'right', border: `1px solid ${C.border}`, borderRadius: 0, padding: '5px 8px', fontSize: 13, color: C.navy, fontVariantNumeric: 'tabular-nums', outline: 'none' }} />
+              {/* Services card */}
+              <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 20 }}>
+                <p style={{ color: C.navy, fontSize: 13, fontWeight: 600, marginBottom: 4 }}>Services</p>
+                <p style={{ color: C.muted, fontSize: 11, marginBottom: 14 }}>Tap a line to edit it.</p>
+                {extItems.length === 0 ? (
+                  <p style={{ color: C.muted, fontSize: 12, fontStyle: 'italic', padding: '8px 0' }}>No services yet — add one on the left.</p>
+                ) : (
+                  <div>
+                    {extItems.map(it => (
+                      <div key={it.key} style={{ padding: '10px 0', borderBottom: `1px solid ${C.border}` }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <textarea value={it.description} onChange={e => editExtLine(it.key, { description: e.target.value })} rows={1}
+                              style={{ width: '100%', border: 'none', borderBottom: `1px solid transparent`, padding: '2px 0', fontSize: 13, color: C.navy, fontWeight: 500, lineHeight: 1.4, resize: 'none', outline: 'none', boxSizing: 'border-box', background: 'transparent' }}
+                              onFocus={e => { e.currentTarget.style.borderBottomColor = C.sage }}
+                              onBlur={e => { e.currentTarget.style.borderBottomColor = 'transparent' }} />
+                            {it.scopeDesc && (
+                              <p style={{ color: C.muted, fontSize: 10, lineHeight: 1.4, marginTop: 2, fontStyle: 'italic' }}>{it.scopeDesc}</p>
+                            )}
+                            {it.quantity && it.quantity > 1 && (
+                              <p style={{ color: C.muted, fontSize: 10, marginTop: 2 }}>{it.quantity} × {fmt(it.unitPrice ?? 0)} ea</p>
+                            )}
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 2, flexShrink: 0 }}>
+                            <span style={{ color: C.muted, fontSize: 12 }}>$</span>
+                            <input type="number" min={0} step="0.01" value={it.price} onChange={e => editExtLine(it.key, { price: Math.max(0, parseFloat(e.target.value) || 0) })}
+                              style={{ width: 70, textAlign: 'right', border: `1px solid ${C.border}`, padding: '5px 6px', fontSize: 13, color: C.navy, fontWeight: 500, fontVariantNumeric: 'tabular-nums', outline: 'none', boxSizing: 'border-box' }} />
+                          </div>
                         </div>
                       </div>
-                    ))
-                  )}
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Scope & Notes card */}
+              {extItems.length > 0 && (
+                <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 20 }}>
+                  <p style={{ color: C.navy, fontSize: 13, fontWeight: 600, marginBottom: 14 }}>Scope &amp; Notes</p>
+                  <label style={{ color: C.fg, fontSize: 11, fontWeight: 500, display: 'block', marginBottom: 6 }}>Scope of work (what the crew should do)</label>
+                  <textarea
+                    value={ext.scopeNotes ?? ''}
+                    onChange={e => setExtField('scopeNotes', e.target.value)}
+                    placeholder="e.g. exterior windows, glass roof, front balustrades"
+                    rows={3}
+                    style={{ width: '100%', border: `1px solid ${C.border}`, padding: '8px 10px', fontSize: 12, color: C.fg, lineHeight: 1.5, resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
+                  <label style={{ color: C.fg, fontSize: 11, fontWeight: 500, display: 'block', marginTop: 14, marginBottom: 6 }}>Internal notes (admin only)</label>
+                  <textarea
+                    value={ext.internalNotes ?? ''}
+                    onChange={e => setExtField('internalNotes', e.target.value)}
+                    rows={2}
+                    style={{ width: '100%', border: `1px solid ${C.border}`, padding: '8px 10px', fontSize: 12, color: C.muted, lineHeight: 1.5, resize: 'vertical', outline: 'none', boxSizing: 'border-box' }} />
+                </div>
+              )}
+
+              {/* Pricing card */}
+              <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 20 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted, marginBottom: 8 }}>
+                  <span>Subtotal</span><span>{fmt(extComputedSubtotal)}</span>
                 </div>
 
-                {/* Master total override */}
-                <div style={{ marginTop: 12, borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
-                  <label style={{ color: C.muted, fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', display: 'block', marginBottom: 4 }}>Override total (ex. GST)</label>
+                {extFloorApplied && !extOverridden && (
+                  <p style={{ color: '#b45309', fontSize: 10, marginBottom: 8, lineHeight: 1.4 }}>Minimum call-out fee of {fmt(extCalloutMin)} applied.</p>
+                )}
+
+                {ext.gstRegistered && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted, marginBottom: 8 }}>
+                    <span>GST (10%)</span><span>{fmt(extGst)}</span>
+                  </div>
+                )}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>
+                  <span style={{ color: C.navy, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase' }}>Quote Total</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <button type="button" onClick={() => { const el = document.getElementById('ext-override'); if (el) el.focus() }}
+                      style={{ color: C.sage, fontSize: 11, background: 'none', border: 'none', cursor: 'pointer' }}
+                      className="hover:opacity-70 transition-opacity">Change price</button>
+                    <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 28, fontWeight: 400 }}>{fmt(ext.gstRegistered ? extTotalInc : extSubtotal)}</span>
+                  </div>
+                </div>
+
+                {/* Override (hidden until Change price is clicked) */}
+                <div style={{ marginTop: 10 }}>
                   <div style={{ display: 'flex', alignItems: 'center', border: `1px solid ${extOverridden ? C.sage : C.border}`, background: '#fff', paddingLeft: 10 }}>
-                    <span style={{ color: C.muted, fontSize: 14 }}>$</span>
-                    <input type="number" min={0} step="0.01" value={ext.overrideTotal} onChange={e => setExtField('overrideTotal', e.target.value)}
+                    <span style={{ color: C.muted, fontSize: 13 }}>$</span>
+                    <input id="ext-override" type="number" min={0} step="0.01" value={ext.overrideTotal} onChange={e => setExtField('overrideTotal', e.target.value)}
                       placeholder={extComputedSubtotal.toFixed(2)}
-                      style={{ width: '100%', border: 'none', outline: 'none', padding: '9px 10px', fontSize: 14, color: C.navy, fontVariantNumeric: 'tabular-nums', background: 'transparent' }} />
+                      style={{ width: '100%', border: 'none', outline: 'none', padding: '8px 10px', fontSize: 13, color: C.navy, fontVariantNumeric: 'tabular-nums', background: 'transparent' }} />
                     {extOverridden && (
                       <button onClick={() => setExtField('overrideTotal', '')} title="Clear override"
                         style={{ border: 'none', background: 'none', color: C.muted, cursor: 'pointer', fontSize: 16, padding: '0 10px' }}>×</button>
@@ -1157,26 +1213,6 @@ export function QuoteCalculator({ contacts = [], orgId }: { contacts?: CalcConta
                   </p>
                 </div>
 
-                {extFloorApplied && !extOverridden && (
-                  <p style={{ color: '#b45309', fontSize: 10, marginTop: 8, lineHeight: 1.4 }}>Minimum call-out fee of {fmt(extCalloutMin)} applied.</p>
-                )}
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: `1px solid ${C.border}`, paddingTop: 12, marginTop: 8 }}>
-                  <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total (ex. GST)</span>
-                  <span style={{ fontFamily: C.serif, color: C.sage, fontSize: 34, fontWeight: 400 }}>{fmt(extSubtotal)}</span>
-                </div>
-                {ext.gstRegistered && (
-                  <>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', fontSize: 12, color: C.muted }}>
-                      <span>GST (10%)</span><span>{fmt(extGst)}</span>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
-                      <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total inc. GST</span>
-                      <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 28, fontWeight: 400 }}>{fmt(extTotalInc)}</span>
-                    </div>
-                  </>
-                )}
-
                 {interiorCalcItems().length > 0 && (
                   <div style={{ marginTop: 14 }}>
                     <Toggle label="Also include interior clean (Calculator tab)" value={extIncludeInterior} onChange={setExtIncludeInterior} />
@@ -1184,7 +1220,7 @@ export function QuoteCalculator({ contacts = [], orgId }: { contacts?: CalcConta
                 )}
 
                 <button onClick={createExteriorQuote}
-                  style={{ marginTop: 16, width: '100%', backgroundColor: C.navy, color: '#fff', border: 'none', borderRadius: 0, padding: '12px 16px', fontSize: 11, letterSpacing: '0.1em', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
+                  style={{ marginTop: 16, width: '100%', backgroundColor: C.navy, color: '#fff', border: 'none', padding: '14px 16px', fontSize: 11, letterSpacing: '0.1em', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}
                   className="uppercase hover:opacity-90 transition-opacity">
                   <FileText style={{ width: 14, height: 14 }} />Create quote from this
                 </button>
