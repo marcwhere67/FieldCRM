@@ -22,11 +22,18 @@ export default async function PipelinePage() {
     .is('archived_at', null)
     .order('created_at', { ascending: false })
 
+  const { data: teamMembers } = await supabase
+    .from('users')
+    .select('id, full_name')
+    .eq('org_id', profile!.org_id)
+    .eq('is_active', true)
+
   return (
     <PipelineBoard
       stages={stages ?? []}
       contacts={contacts ?? []}
       orgId={profile!.org_id}
+      teamMembers={teamMembers ?? []}
     />
   )
 }

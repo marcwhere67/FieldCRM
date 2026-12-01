@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { MessageSquare, FileText, Receipt, Briefcase, StickyNote, ChevronLeft, Phone, Mail, Pencil, Sparkles } from 'lucide-react'
+import { MessageSquare, FileText, Receipt, Briefcase, StickyNote, ChevronLeft, Phone, Mail, Pencil, Sparkles, CalendarClock } from 'lucide-react'
 import Link from 'next/link'
 import { formatCurrency } from '@/lib/format'
 import { EditContactModal } from './edit-contact-modal'
 import { LogCleanModal } from '@/components/jobs/log-clean-modal'
 import { NewInvoiceModal } from '@/components/invoices/new-invoice-modal'
+import { QuickScheduleModal } from '@/components/jobs/quick-schedule-modal'
 
 const STATUS_BADGE: Record<string, { bg: string; color: string; border: string }> = {
   lead:     { bg: 'rgba(37,99,235,0.07)',   color: '#2563eb', border: 'rgba(37,99,235,0.18)' },
@@ -67,9 +68,10 @@ interface Props {
   }
   pipelineStages: { id: string; name: string; color: string }[]
   teamMembers: { id: string; full_name: string }[]
+  orgId: string
 }
 
-export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
+export function ContactHeader({ contact, pipelineStages, teamMembers, orgId }: Props) {
   const router = useRouter()
   const supabase = createClient()
   const [status, setStatus] = useState(contact.status)
@@ -78,6 +80,7 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
   const [showEdit, setShowEdit] = useState(false)
   const [showLogClean, setShowLogClean] = useState(false)
   const [showNewInvoice, setShowNewInvoice] = useState(false)
+  const [showQuoteVisit, setShowQuoteVisit] = useState(false)
 
   const initials = `${contact.first_name[0]}${contact.last_name[0]}`.toUpperCase()
   const name = `${contact.first_name} ${contact.last_name}`
@@ -220,6 +223,7 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
             { label: 'New quote',    icon: FileText,      primary: false, onClick: () => router.push(`/quotes/new?contact_id=${contact.id}`) },
             { label: 'New invoice',  icon: Receipt,       primary: false, onClick: () => setShowNewInvoice(true) },
             { label: 'Book job',     icon: Briefcase,     primary: false, onClick: () => router.push(`/jobs/new?contact_id=${contact.id}`) },
+            { label: 'Book quote visit', icon: CalendarClock, primary: false, onClick: () => setShowQuoteVisit(true) },
             { label: 'Log clean',    icon: Sparkles,      primary: false, onClick: () => setShowLogClean(true) },
             { label: 'Add note',     icon: StickyNote,    primary: false, onClick: () => router.push(`/contacts/${contact.id}?tab=notes`) },
             { label: 'Edit',         icon: Pencil,        primary: false, onClick: () => setShowEdit(true) },
@@ -267,6 +271,20 @@ export function ContactHeader({ contact, pipelineStages, teamMembers }: Props) {
           }]}
           defaultContactId={contact.id}
           onClose={() => setShowNewInvoice(false)}
+        />
+      )}
+
+      {showQuoteVisit && (
+        <QuickScheduleModal
+          orgId={orgId}
+          contacts={[{
+            id: contact.id, first_name: contact.first_name, last_name: contact.last_name,
+            email: contact.email, phone: contact.phone,
+          }]}
+          teamMembers={teamMembers}
+          initialContactId={contact.id}
+          initialCleanType="quote_visit"
+          onClose={() => setShowQuoteVisit(false)}
         />
       )}
     </div>

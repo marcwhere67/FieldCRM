@@ -3,13 +3,15 @@
 import { useState, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
-import { Plus, Settings, Phone, Mail, Building2 } from 'lucide-react'
+import { Plus, Settings, Phone, Mail, Building2, CalendarClock } from 'lucide-react'
 import { StageModal } from './stage-modal'
 import { QuickAddModal } from './quick-add-modal'
+import { QuickScheduleModal } from '@/components/jobs/quick-schedule-modal'
 
 interface Stage { id: string; name: string; position: number; color: string }
 interface Contact { id: string; first_name: string; last_name: string; company_name: string | null; phone: string | null; email: string | null; pipeline_stage_id: string | null; created_at: string }
-interface Props { stages: Stage[]; contacts: Contact[]; orgId: string }
+interface TeamMember { id: string; full_name: string }
+interface Props { stages: Stage[]; contacts: Contact[]; orgId: string; teamMembers: TeamMember[] }
 
 const AVATAR_COLORS = [
   { bg: 'rgba(118,165,143,0.15)', color: '#5d8c76' },
@@ -19,7 +21,7 @@ const AVATAR_COLORS = [
   { bg: 'rgba(217,119,6,0.08)',   color: '#b45309' },
 ]
 
-export function PipelineBoard({ stages: initialStages, contacts: initialContacts, orgId }: Props) {
+export function PipelineBoard({ stages: initialStages, contacts: initialContacts, orgId, teamMembers }: Props) {
   const [stages, setStages] = useState(initialStages)
   const [contacts, setContacts] = useState(initialContacts)
   const [draggingId, setDraggingId] = useState<string | null>(null)
@@ -137,6 +139,7 @@ export function PipelineBoard({ stages: initialStages, contacts: initialContacts
                     }} className="space-y-2">
                       {stageContacts.map(contact => (
                         <ContactCard key={contact.id} contact={contact} isDragging={draggingId === contact.id}
+                          orgId={orgId} teamMembers={teamMembers}
                           onDragStart={() => setDraggingId(contact.id)} onDragEnd={() => setDraggingId(null)} />
                       ))}
                       {stageContacts.length === 0 && (
@@ -167,6 +170,7 @@ export function PipelineBoard({ stages: initialStages, contacts: initialContacts
                   }} className="space-y-2">
                     {unassigned.map(contact => (
                       <ContactCard key={contact.id} contact={contact} isDragging={draggingId === contact.id}
+                        orgId={orgId} teamMembers={teamMembers}
                         onDragStart={() => setDraggingId(contact.id)} onDragEnd={() => setDraggingId(null)} />
                     ))}
                   </div>
@@ -190,16 +194,19 @@ export function PipelineBoard({ stages: initialStages, contacts: initialContacts
   )
 }
 
-function ContactCard({ contact, isDragging, onDragStart, onDragEnd }: {
+function ContactCard({ contact, isDragging, onDragStart, onDragEnd, orgId, teamMembers }: {
   contact: Contact; isDragging: boolean; onDragStart: () => void; onDragEnd: () => void
+  orgId: string; teamMembers: TeamMember[]
 }) {
   const router = useRouter()
   const didDrag = useRef(false)
+  const [showQuoteVisit, setShowQuoteVisit] = useState(false)
   const initials = `${contact.first_name[0]}${contact.last_name[0]}`.toUpperCase()
   const name = `${contact.first_name} ${contact.last_name}`
   const avatarColor = AVATAR_COLORS[name.charCodeAt(0) % AVATAR_COLORS.length]
 
   return (
+    <>
     <div
       draggable
       onDragStart={() => { didDrag.current = false; onDragStart() }}
@@ -221,7 +228,7 @@ function ContactCard({ contact, isDragging, onDragStart, onDragEnd }: {
         <div style={{ width: 28, height: 28, backgroundColor: avatarColor.bg, color: avatarColor.color, fontSize: 10, fontWeight: 600, flexShrink: 0 }} className="flex items-center justify-center">
           {initials}
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p style={{ color: '#1C2A35', fontSize: 12, fontWeight: 500 }} className="truncate">{name}</p>
           {contact.company_name && (
             <p style={{ color: '#74808B', fontSize: 10, marginTop: 1 }} className="flex items-center gap-1 truncate">
@@ -229,6 +236,14 @@ function ContactCard({ contact, isDragging, onDragStart, onDragEnd }: {
             </p>
           )}
         </div>
+        <button
+          onClick={e => { e.stopPropagation(); setShowQuoteVisit(true) }}
+          title="Book quote visit"
+          style={{ color: '#74808B', flexShrink: 0 }}
+          className="hover:text-[#7c3aed] transition-colors p-0.5"
+        >
+          <CalendarClock className="w-3.5 h-3.5" />
+        </button>
       </div>
       {(contact.phone || contact.email) && (
         <div style={{ borderTop: '1px solid rgba(44,62,80,0.06)', paddingTop: 6, marginTop: 4 }} className="space-y-0.5">
@@ -245,5 +260,19 @@ function ContactCard({ contact, isDragging, onDragStart, onDragEnd }: {
         </div>
       )}
     </div>
+    {showQuoteVisit && (
+      <QuickScheduleModal
+        orgId={orgId}
+        contacts={[{
+          id: contact.id, first_name: contact.first_name, last_name: contact.last_name,
+          email: contact.email, phone: contact.phone,
+        }]}
+        teamMembers={teamMembers}
+        initialContactId={contact.id}
+        initialCleanType="quote_visit"
+        onClose={() => setShowQuoteVisit(false)}
+      />
+    )}
+    </>
   )
 }

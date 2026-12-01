@@ -59,6 +59,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         contact={{ ...contact, lifetime_value: lifetimeValue }}
         pipelineStages={pipelineStages ?? []}
         teamMembers={teamMembers ?? []}
+        orgId={profile!.org_id}
       />
       <ContactTabs
         contact={contact}
