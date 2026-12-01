@@ -32,6 +32,8 @@ const agreementSchema = z.object({
   line_items: zLineItems.optional().default([]),
   assigned_users: z.array(zUuid).optional().default([]),
   instructions: zNullableText(2000),
+  clean_type: z.union([z.enum(['regular', 'deep', 'airbnb', 'end_of_lease']), z.null()]).optional().transform((v) => v ?? null),
+  is_back_to_back: z.boolean().optional().default(false),
 })
 
 export async function POST(req: NextRequest) {
@@ -63,6 +65,8 @@ export async function POST(req: NextRequest) {
     line_items: body.line_items,
     assigned_users: body.assigned_users,
     instructions: body.instructions,
+    clean_type: body.clean_type,
+    is_back_to_back: body.is_back_to_back,
     active: true,
   }
 

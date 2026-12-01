@@ -13,12 +13,24 @@ const C = {
   gridLine: 'rgba(44,62,80,0.07)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
-const STATUS_STYLE: Record<string, { bg: string; border: string; color: string; dot: string }> = {
-  pending:     { bg: 'rgba(180,83,9,0.07)',   border: 'rgba(180,83,9,0.2)',   color: '#b45309', dot: '#f59e0b' },
-  scheduled:   { bg: 'rgba(37,99,235,0.07)',  border: 'rgba(37,99,235,0.2)',  color: '#2563eb', dot: '#60a5fa' },
-  in_progress: { bg: 'rgba(118,165,143,0.10)',border: 'rgba(118,165,143,0.3)',color: '#5d8c76', dot: '#76A58F' },
-  completed:   { bg: 'rgba(44,62,80,0.06)',   border: 'rgba(44,62,80,0.15)',  color: '#4A5A65', dot: '#76A58F' },
-  cancelled:   { bg: 'rgba(220,38,38,0.05)',  border: 'rgba(220,38,38,0.15)', color: '#dc2626', dot: '#dc2626' },
+// Colour-coded by SERVICE TYPE (Marc's call, 2026-11-29) rather than status —
+// at a glance "what kind of job is this" matters more on the calendar than
+// "what state is it in". A cancelled job still shows its service colour, just
+// faded (see the `opacity` applied alongside `ss` at each render site).
+const CLEAN_TYPE_STYLE: Record<string, { bg: string; border: string; color: string; dot: string; label: string }> = {
+  airbnb:       { bg: 'rgba(220,38,38,0.08)',  border: 'rgba(220,38,38,0.3)',  color: '#dc2626', dot: '#dc2626', label: 'Airbnb' },
+  regular:      { bg: 'rgba(219,39,119,0.08)', border: 'rgba(219,39,119,0.3)', color: '#db2777', dot: '#db2777', label: 'Regular' },
+  end_of_lease: { bg: 'rgba(37,99,235,0.08)',  border: 'rgba(37,99,235,0.3)',  color: '#2563eb', dot: '#2563eb', label: 'End of Lease' },
+  builders:     { bg: 'rgba(22,163,74,0.08)',  border: 'rgba(22,163,74,0.3)',  color: '#16a34a', dot: '#16a34a', label: 'Builders' },
+  deep:         { bg: 'rgba(234,88,12,0.08)',  border: 'rgba(234,88,12,0.3)',  color: '#ea580c', dot: '#ea580c', label: 'Deep Clean' },
+  // A pre-quote inspection/assessment visit for a new enquiry — a real job
+  // (job_type/status work exactly as any other job), just not a clean.
+  quote_visit:  { bg: 'rgba(124,58,237,0.08)', border: 'rgba(124,58,237,0.3)', color: '#7c3aed', dot: '#7c3aed', label: 'Quote Visit' },
+}
+// No clean_type set — neutral, not one of Marc's five colours.
+const NO_CLEAN_TYPE_STYLE = { bg: 'rgba(44,62,80,0.05)', border: 'rgba(44,62,80,0.15)', color: '#4A5A65', dot: '#74808B', label: 'Unspecified' }
+function cleanTypeStyle(cleanType: string | null | undefined) {
+  return (cleanType && CLEAN_TYPE_STYLE[cleanType]) || NO_CLEAN_TYPE_STYLE
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -26,6 +38,7 @@ const HOURS = Array.from({ length: 14 }, (_, i) => i + 6)
 
 interface Job {
   id: string; title: string; status: string; scheduled_start: string | null; scheduled_end: string | null
+  clean_type: string | null
   contacts: { id: string; first_name: string; last_name: string } | { id: string; first_name: string; last_name: string }[] | null
   properties: { id: string; suburb: string | null; address_line1: string | null } | { id: string; suburb: string | null; address_line1: string | null }[] | null
   assigned_users: string[] | null
@@ -145,6 +158,16 @@ export function ScheduleView({ jobs, unscheduledJobs = [], users, orgId, initial
         </div>
       </div>
 
+      {/* Colour legend */}
+      <div style={{ backgroundColor: C.cream, borderBottom: `1px solid ${C.border}`, padding: '8px 24px' }} className="flex items-center gap-x-4 gap-y-1.5 flex-wrap shrink-0">
+        {Object.values(CLEAN_TYPE_STYLE).map(s => (
+          <span key={s.label} className="inline-flex items-center gap-1.5">
+            <span style={{ width: 8, height: 8, borderRadius: '50%', backgroundColor: s.dot, flexShrink: 0 }} />
+            <span style={{ color: C.muted, fontSize: 11 }}>{s.label}</span>
+          </span>
+        ))}
+      </div>
+
       {/* Calendar */}
       <div style={{ flex: 1, overflow: 'hidden', backgroundColor: '#fff', borderBottom: `1px solid ${C.border}` }} className="flex flex-col mx-6 mb-3">
         {view === 'month' ? (
@@ -170,7 +193,7 @@ export function ScheduleView({ jobs, unscheduledJobs = [], users, orgId, initial
                     {dayJobs.length > 0 && (
                       <div className="flex justify-center gap-0.5 mt-1">
                         {dayJobs.slice(0, 4).map((j, ji) => (
-                          <span key={ji} style={{ width: 5, height: 5, borderRadius: '50%', backgroundColor: (STATUS_STYLE[j.status] ?? STATUS_STYLE.pending).dot }} />
+                          <span key={ji} style={{ width: 5, height: 5, borderRadius: '50%', backgroundColor: cleanTypeStyle(j.clean_type).dot, opacity: j.status === 'cancelled' ? 0.4 : 1 }} />
                         ))}
                       </div>
                     )}
@@ -213,14 +236,16 @@ export function ScheduleView({ jobs, unscheduledJobs = [], users, orgId, initial
                         if (!pos) return null
                         const contact = getContact(job)
                         const assignees = getAssignees(job)
-                        const ss = STATUS_STYLE[job.status] ?? STATUS_STYLE.pending
+                        const ss = cleanTypeStyle(job.clean_type)
+                        const cancelled = job.status === 'cancelled'
                         return (
                           <Link key={job.id} href={`/jobs/${job.id}`} style={{
                             position: 'absolute', left: 3, right: 3, top: pos.top + 1, height: pos.height - 2,
                             backgroundColor: ss.bg, border: `1px solid ${ss.border}`,
                             padding: '4px 8px', overflow: 'hidden', zIndex: 10,
+                            opacity: cancelled ? 0.45 : 1,
                           }} className="hover:brightness-95 transition-all block">
-                            <p style={{ color: ss.color, fontSize: 11, fontWeight: 500, lineHeight: 1.3 }} className="truncate">{job.title}</p>
+                            <p style={{ color: ss.color, fontSize: 11, fontWeight: 500, lineHeight: 1.3, textDecoration: cancelled ? 'line-through' : 'none' }} className="truncate">{job.title}</p>
                             {contact && <p style={{ color: ss.color, fontSize: 10, opacity: 0.75, marginTop: 1 }} className="truncate">{contact.first_name} {contact.last_name}</p>}
                             {pos.height > 50 && assignees.length > 0 && (
                               <div className="flex gap-0.5 mt-1">
@@ -288,10 +313,11 @@ function MonthGrid({ focusDate, jobs, today, getJobsForDay, getContact, onDayCli
               <div className="space-y-0.5">
                 {dayJobs.slice(0, 3).map(job => {
                   const contact = getContact(job)
-                  const ss = STATUS_STYLE[job.status] ?? STATUS_STYLE.pending
+                  const ss = cleanTypeStyle(job.clean_type)
+                  const cancelled = job.status === 'cancelled'
                   return (
                     <Link key={job.id} href={`/jobs/${job.id}`} onClick={e => e.stopPropagation()}
-                      style={{ display: 'block', backgroundColor: ss.bg, border: `1px solid ${ss.border}`, color: ss.color, fontSize: 10, padding: '1px 5px', lineHeight: 1.4 }} className="truncate">
+                      style={{ display: 'block', backgroundColor: ss.bg, border: `1px solid ${ss.border}`, color: ss.color, fontSize: 10, padding: '1px 5px', lineHeight: 1.4, opacity: cancelled ? 0.45 : 1, textDecoration: cancelled ? 'line-through' : 'none' }} className="truncate">
                       {job.title}{contact ? ` · ${contact.first_name}` : ''}
                     </Link>
                   )
@@ -316,7 +342,7 @@ function UnscheduledStrip({ jobs, onSchedule }: { jobs: Job[]; onSchedule: (job:
       <div className="flex flex-wrap gap-2">
         {jobs.slice(0, 8).map(job => {
           const contact = Array.isArray(job.contacts) ? job.contacts[0] : job.contacts
-          const ss = STATUS_STYLE[job.status] ?? STATUS_STYLE.pending
+          const ss = cleanTypeStyle(job.clean_type)
           return (
             <div key={job.id}
               style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: '5px 10px', display: 'inline-flex', alignItems: 'center', gap: 8 }}>

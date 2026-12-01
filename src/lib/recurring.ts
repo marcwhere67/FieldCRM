@@ -92,12 +92,19 @@ interface Agreement {
   duration_minutes: number; end_date: string | null; line_items: unknown
   assigned_users: string[] | null; instructions: string | null; last_generated_date: string | null
   first_visit_date: string | null
+  clean_type: string | null; is_back_to_back: boolean
 }
 
 // Generate scheduled jobs for every active agreement, rolling `horizonDays`
 // ahead. Idempotent: skips occurrences that already have a job. Each job flows
 // through the normal lifecycle (job_number assigned by the DB trigger).
-export async function generateRecurringJobs(supabase: SupabaseClient, horizonDays = 21): Promise<{ created: number }> {
+//
+// horizonDays defaults to a year — "indefinite" in practice: the daily cron
+// (api/cron/tick) re-runs this every day, so the window keeps sliding forward
+// and a recurring agreement never runs out of upcoming jobs on the calendar.
+// A literal unbounded horizon isn't meaningful (can't insert infinite rows);
+// a year is far enough out that it reads as "just always there".
+export async function generateRecurringJobs(supabase: SupabaseClient, horizonDays = 365): Promise<{ created: number }> {
   const todayStr = melbourneDateOnly()
   const horizonStr = melbourneDateOnly(new Date(Date.now() + horizonDays * 86400000))
 
@@ -124,6 +131,8 @@ export async function generateRecurringJobs(supabase: SupabaseClient, horizonDay
       assigned_users: a.assigned_users ?? [],
       instructions: a.instructions,
       line_items: a.line_items ?? [],
+      clean_type: a.clean_type,
+      is_back_to_back: a.is_back_to_back,
     })
     return !error
   }

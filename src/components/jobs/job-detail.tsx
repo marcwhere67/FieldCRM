@@ -13,13 +13,15 @@ import { formatCurrency, formatDate, formatDateTime, formatTime, formatMinutes }
 import { ScheduleJobModal } from '@/components/schedule/schedule-job-modal'
 import { jobPhotoSrc, procedurePhotoSrc } from '@/lib/photo-url'
 import { ClockWidget } from '@/components/timeclock/clock-widget'
-import { ChevronLeft, MapPin, Phone, Mail, Clock, Camera, CheckSquare, Square, Check, CheckCircle, Pin, FileText, Receipt, ExternalLink, Timer, Trash2, ChevronRight, ClipboardCheck, CalendarPlus, CalendarClock } from 'lucide-react'
+import { ChevronLeft, MapPin, Phone, Mail, Clock, Camera, CheckSquare, Square, Check, CheckCircle, Pin, FileText, Receipt, ExternalLink, Timer, Trash2, ChevronRight, ClipboardCheck, CalendarPlus, CalendarClock, Zap } from 'lucide-react'
 
 const CLEAN_TYPE_OPTIONS = [
   { value: 'regular', label: 'Regular Clean' },
   { value: 'deep', label: 'Deep Clean' },
   { value: 'airbnb', label: 'Airbnb / Turnover' },
   { value: 'end_of_lease', label: 'End of Lease Clean' },
+  { value: 'builders', label: 'Builders Clean' },
+  { value: 'quote_visit', label: 'Quote Visit (new enquiry)' },
 ]
 const AREA_LABELS: Record<string, string> = {
   kitchen: 'Kitchen', bathroom: 'Bathroom', bedroom: 'Bedroom', living: 'Living',
@@ -63,6 +65,7 @@ interface Props {
     materials_used: { name: string; qty: number; unit_price: number; subtotal: number }[]
     total_hours: number | null
     clean_type: string | null
+    is_back_to_back: boolean
     service_agreement_id: string | null
     contacts: { id: string; first_name: string; last_name: string; email: string | null; phone: string | null }[] | null
     properties: { id: string; label: string | null; address_line1: string; suburb: string; state: string; postcode: string; lat: number | null; lng: number | null; access_notes: string | null }[] | null
@@ -324,9 +327,9 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
 
       {/* Header card */}
       <div style={C.card} className="p-6 space-y-5">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1.5">
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
               <span style={{ color: '#74808B', fontFamily: 'monospace', fontSize: 11 }}>{job.job_number}</span>
               {job.job_type === 'recurring' && (
                 <span style={{ color: '#76A58F', fontSize: 9, letterSpacing: '0.1em', border: '1px solid rgba(118,165,143,0.3)', padding: '1px 6px' }} className="uppercase">Recurring</span>
@@ -390,8 +393,8 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
         {/* Left column */}
         <div className="lg:col-span-2 space-y-4">
 
-          {/* Cleaning Procedure */}
-          {job.clean_type === null ? (
+          {/* Cleaning Procedure — doesn't apply to a quote/inspection visit */}
+          {job.clean_type === 'quote_visit' ? null : job.clean_type === null ? (
             ['admin', 'manager'].includes(userRole) && (
               <div style={C.card} className="p-5">
                 <div className="flex items-center gap-2 mb-3">
@@ -425,6 +428,12 @@ export function JobDetail({ job, teamMembers, timesheets, jobNotes, currentUserI
                 <div className="flex items-center gap-3">
                   <ClipboardCheck className="w-4 h-4" style={{ color: allRequiredDone ? '#76A58F' : '#74808B' }} />
                   <p style={C.label}>{procedure.title}</p>
+                  {job.clean_type === 'airbnb' && job.is_back_to_back && (
+                    <span style={{ backgroundColor: 'rgba(217,119,6,0.1)', color: '#b45309', border: '1px solid rgba(217,119,6,0.25)' }}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] uppercase font-medium">
+                      <Zap className="w-3 h-3" />Back-to-back
+                    </span>
+                  )}
                   {requiredStepCount > 0 && (
                     allRequiredDone
                       ? <span style={{ color: '#76A58F', fontSize: 11, fontWeight: 500 }}>✓ Ready to complete</span>

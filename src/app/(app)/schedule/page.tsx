@@ -37,7 +37,7 @@ export default async function SchedulePage({
   const { data: jobs, error: jobsErr } = await supabase
     .from('jobs')
     .select(`
-      id, title, status, scheduled_start, scheduled_end,
+      id, title, status, scheduled_start, scheduled_end, clean_type,
       contacts!jobs_contact_id_fkey(id, first_name, last_name),
       properties!jobs_property_id_fkey(id, suburb, address_line1),
       assigned_users
@@ -53,7 +53,7 @@ export default async function SchedulePage({
   const { data: unscheduled, error: unschedErr } = await supabase
     .from('jobs')
     .select(`
-      id, title, status, scheduled_start, scheduled_end,
+      id, title, status, scheduled_start, scheduled_end, clean_type,
       contacts!jobs_contact_id_fkey(id, first_name, last_name),
       properties!jobs_property_id_fkey(id, suburb, address_line1),
       assigned_users

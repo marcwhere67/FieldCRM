@@ -141,6 +141,8 @@ export function NewJobForm({ orgId, contacts, teamMembers, initialContactId, ini
                 <option value="deep">Deep Clean</option>
                 <option value="airbnb">Airbnb / Turnover</option>
                 <option value="end_of_lease">End of Lease Clean</option>
+                <option value="builders">Builders Clean</option>
+                <option value="quote_visit">Quote Visit (new enquiry)</option>
               </select>
             </div>
           </Section>

@@ -5,8 +5,10 @@ import { captureError } from '@/lib/monitor'
 
 const SOURCE = 'api/cron/generate-jobs'
 
-// Rolls recurring service agreements forward into scheduled jobs (3 weeks
-// ahead). Registered as a daily Vercel cron in vercel.json.
+// Rolls recurring service agreements forward into scheduled jobs (a year
+// ahead, see generateRecurringJobs). Kept as a manual/unscheduled endpoint —
+// the daily roll actually happens via api/cron/tick, which is the one
+// registered in vercel.json.
 export async function GET(req: NextRequest) {
   const cronSecret = process.env.CRON_SECRET
   if (cronSecret && cronSecret !== 'placeholder') {
