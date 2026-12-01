@@ -208,7 +208,7 @@ export function QuoteApproval({ quote, org }: Props) {
             </div>
           )}
 
-          {/* Scope of Work — same content as the attached PDF, driven by the
+          {/* Scope of Work — same content as the quote PDF, driven by the
               quote's clean type. Expanded by default (unlike Terms &
               Conditions below) since this is what the customer is actually
               buying, not legal boilerplate. */}

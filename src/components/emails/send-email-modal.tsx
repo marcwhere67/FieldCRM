@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Mail, AlertTriangle } from 'lucide-react'
+import { Loader2, Mail, AlertTriangle, ExternalLink } from 'lucide-react'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', fg: '#1C2A35', muted: '#74808B',
@@ -174,7 +174,7 @@ export function SendEmailModal({
 
         {showPreview && (
           <div style={{ marginBottom: 20 }}>
-            <div style={{ display: 'flex', borderBottom: `1px solid ${C.border}`, marginBottom: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', borderBottom: `1px solid ${C.border}`, marginBottom: 12 }}>
               {previewUrl && <button type="button" style={tabBtn(tab === 'email')} onClick={() => setTab('email')}>Email preview</button>}
               {pdfUrl && <button type="button" style={tabBtn(tab === 'pdf')} onClick={() => setTab('pdf')}>Document (PDF)</button>}
             </div>
@@ -213,12 +213,28 @@ export function SendEmailModal({
                 {pdfBlobUrl && <iframe title="Document preview" src={pdfBlobUrl} style={{ width: '100%', height: '100%', border: 'none' }} />}
               </div>
             )}
+
+            {/* Safari on iOS renders a PDF in an <iframe> as a single,
+                non-scrollable first page, so the Scope of Work and Terms pages
+                are unreachable inline. Opening the blob in its own tab hands it
+                to the OS viewer, where every page scrolls. */}
+            {tab === 'pdf' && pdfBlobUrl && (
+              <div style={{ marginTop: 10 }}>
+                <a href={pdfBlobUrl} target="_blank" rel="noopener noreferrer"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '7px 12px', border: `1px solid ${C.border}`, fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: C.navy, textDecoration: 'none' }}>
+                  <ExternalLink style={{ width: 12, height: 12, flexShrink: 0 }} />Open all pages
+                </a>
+                <p style={{ color: C.muted, fontSize: 11, marginTop: 8, lineHeight: 1.5 }}>
+                  The Scope of Work and Terms &amp; Conditions follow the summary page. On a phone, open all pages to reach them — iPhone only renders the first page inline.
+                </p>
+              </div>
+            )}
           </div>
         )}
 
         {!showPreview && (
           <p style={{ color: C.muted, fontSize: 11, marginBottom: 20 }}>
-            Your logo, the quote summary with approve buttons, and your sign-off are added automatically. The PDF{draft.to ? '' : 's'} will be attached.
+            Your logo, the quote summary with approve buttons, and your sign-off are added automatically. Each client gets a link to their quote — no PDF attached, so it always shows the current price and details.
           </p>
         )}
 

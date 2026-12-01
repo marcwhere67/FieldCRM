@@ -752,11 +752,22 @@ export function QuoteCalculator({ contacts = [], orgId }: { contacts?: CalcConta
         ...(i.quantity && i.quantity > 1 ? { quantity: i.quantity } : {}),
       }))
     }
-    // Fold in the interior Calculator-tab clean for one combined quote.
-    if (extIncludeInterior) items = [...interiorCalcItems(), ...items]
+    // Fold in the interior Calculator-tab clean for one combined quote — carry
+    // its clean type (+ frequency) through too, same as the plain Interior tab
+    // does, so the formal Scope of Work section still renders. It's keyed off
+    // clean_type, which this tab would otherwise never set.
+    let sharedType: string | undefined
+    let sharedFreq: string | undefined
+    if (extIncludeInterior) {
+      items = [...interiorCalcItems(), ...items]
+      const types = new Set(properties.map(p => p.inp.cleanType))
+      sharedType = types.size === 1 ? properties[0].inp.cleanType : undefined
+      const freqs = new Set(properties.map(p => p.inp.frequency))
+      sharedFreq = freqs.size === 1 ? properties[0].inp.frequency : undefined
+    }
     items = items.filter(it => it.unit_price > 0)
     if (items.length === 0) return
-    pushToQuote(router, items, undefined, undefined, await resolveContactId(), 'exterior')
+    pushToQuote(router, items, sharedType, sharedFreq, await resolveContactId(), 'exterior')
   }
 
   const priceCard = (

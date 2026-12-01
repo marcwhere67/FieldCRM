@@ -1,14 +1,11 @@
 export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
-import React from 'react'
 import { z } from 'zod'
-import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer'
 import { parseBody, jsonError, friendlyDbError } from '@/lib/http'
 import { zShortText, zLongText } from '@/lib/validation/common'
 import { getGmailAccessToken, sendEmailViaGmail } from '@/lib/gmail'
 import { resolveSenderSignatureHtml } from '@/lib/emails/signature'
-import { QuotePDF } from '@/lib/pdf/quote-pdf'
 import { captureError } from '@/lib/monitor'
 import { loadQuoteSendContext } from '@/lib/emails/quote-send-context'
 import {
@@ -41,7 +38,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params
   const ctx = await loadQuoteSendContext(req, id)
   if ('error' in ctx) return ctx.error
-  const { supabase, profile, quote, org, contact, orgEmail, contactEmail, shell, approvalUrl, firstName } = ctx
+  const { supabase, profile, quote, org, orgEmail, contactEmail, shell, approvalUrl, firstName } = ctx
 
   const parsed = await parseBody(req, sendSchema)
   if (!parsed.ok) return parsed.response
@@ -54,19 +51,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   try {
     const accessToken = await getGmailAccessToken(profile.org_id, profile.id)
 
-    // Render the quote PDF and attach it (no portal/login needed by the customer).
-    const pdfBuffer = await renderToBuffer(
-      React.createElement(QuotePDF, { quote, org, contact }) as React.ReactElement<DocumentProps>,
-    )
-
     shell.signatureHtml = await resolveSenderSignatureHtml(supabase, profile.id, profile.org_id, accessToken, {
       name: org?.name ?? null, phone: org?.phone ?? null, email: orgEmail, logoUrl: shell.logoUrl,
     })
     const { html, text } = buildQuoteEmail({ message, shell, total: Number(quote.total), approvalUrl })
     const fromHeader = shell.orgName ? `"${shell.orgName.replace(/"/g, '')}" <${orgEmail}>` : orgEmail
-    await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, [
-      { filename: `${quote.quote_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' },
-    ], parsed.data.cc)
+    // No PDF attachment — the approval link always reflects the quote's
+    // current line items/total, so there's no static snapshot to go stale if
+    // it's edited after this send. The PDF stays available any time via
+    // Share/Download on the quote page (/api/quotes/[id]/pdf), rendered live.
+    await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, [], parsed.data.cc)
     sent = true
   } catch (err) {
     await captureError(err, {

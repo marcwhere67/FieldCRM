@@ -1,13 +1,10 @@
 export const runtime = 'nodejs'
 
 import { NextResponse } from 'next/server'
-import React from 'react'
 import { z } from 'zod'
-import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer'
 import { createClient } from '@/lib/supabase/server'
 import { getGmailAccessToken, sendEmailViaGmail } from '@/lib/gmail'
 import { resolveSenderSignatureHtml } from '@/lib/emails/signature'
-import { QuotePDF } from '@/lib/pdf/quote-pdf'
 import { captureError } from '@/lib/monitor'
 import {
   buildBatchEmail, defaultBatchMessage, defaultBatchSubject, type EmailShell,
@@ -25,9 +22,9 @@ const sendBatchSchema = z.object({
   cc: z.string().trim().max(500).optional(),
 })
 
-// Sends 2+ quotes belonging to the SAME contact as one email, each quote's
-// PDF attached separately. Mirrors /api/quotes/[id]/send but batches the
-// attachments into a single sendEmailViaGmail call and marks every quote sent.
+// Sends 2+ quotes belonging to the SAME contact as one email, each with its
+// own approval link (no PDF attachments — see /api/quotes/[id]/send). Marks
+// every quote sent.
 export async function POST(req: Request) {
   const parsed = await parseBody(req, sendBatchSchema)
   if (!parsed.ok) return parsed.response
@@ -113,19 +110,14 @@ export async function POST(req: Request) {
   try {
     const accessToken = await getGmailAccessToken(profile.org_id, profile.id)
 
-    const attachments = await Promise.all(sortedQuotes.map(async (quote) => {
-      const pdfBuffer = await renderToBuffer(
-        React.createElement(QuotePDF, { quote, org, contact }) as React.ReactElement<DocumentProps>,
-      )
-      return { filename: `${quote.quote_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' }
-    }))
-
     shell.signatureHtml = await resolveSenderSignatureHtml(supabase, profile.id, profile.org_id, accessToken, {
       name: org?.name ?? null, phone: org?.phone ?? null, email: orgEmail, logoUrl: shell.logoUrl,
     })
     const { html, text } = buildBatchEmail({ message, shell, quotes: quoteSummaries, siteUrl })
     const fromHeader = shell.orgName ? `"${shell.orgName.replace(/"/g, '')}" <${orgEmail}>` : orgEmail
-    await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, attachments, body.cc)
+    // No PDF attachments — each quote's approval link always reflects its
+    // current line items/total (see /api/quotes/[id]/send for the same change).
+    await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, [], body.cc)
     sent = true
   } catch (err) {
     await captureError(err, {

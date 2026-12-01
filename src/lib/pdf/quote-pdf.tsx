@@ -128,9 +128,37 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   colDesc: { flex: 4 },
-  colQty: { flex: 1, textAlign: 'right' },
-  colPrice: { flex: 1.5, textAlign: 'right' },
   colTotal: { flex: 1.5, textAlign: 'right' },
+  itemRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    padding: '10 10',
+    borderBottom: '1pt solid #e2e8f0',
+  },
+  itemDescWrap: {
+    flex: 1,
+    paddingRight: 16,
+  },
+  itemTitle: {
+    fontSize: 10.5,
+    fontFamily: 'Helvetica-Bold',
+    color: '#1e293b',
+    lineHeight: 1.4,
+  },
+  itemScope: {
+    fontSize: 9,
+    color: '#64748b',
+    fontStyle: 'italic',
+    lineHeight: 1.45,
+    marginTop: 2,
+  },
+  itemPrice: {
+    fontSize: 10.5,
+    fontFamily: 'Helvetica-Bold',
+    color: NAVY,
+    flexShrink: 0,
+  },
   totalsSection: {
     alignItems: 'flex-end',
     marginTop: 16,
@@ -409,18 +437,20 @@ export function QuotePDF({ quote, org, contact }: Props) {
         <View style={styles.section}>
           <View style={styles.tableHeader}>
             <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
-            <Text style={[styles.tableHeaderText, styles.colQty]}>Qty</Text>
-            <Text style={[styles.tableHeaderText, styles.colPrice]}>Unit Price</Text>
-            <Text style={[styles.tableHeaderText, styles.colTotal]}>Total</Text>
+            <Text style={[styles.tableHeaderText, styles.colTotal]}>Price</Text>
           </View>
-          {quote.line_items.map((item, i) => (
-            <View key={i} style={styles.tableRow}>
-              <Text style={[styles.tableCell, styles.colDesc]}>{item.description}</Text>
-              <Text style={[styles.tableCell, styles.colQty]}>{item.quantity}</Text>
-              <Text style={[styles.tableCell, styles.colPrice]}>{formatCurrency(item.unit_price)}</Text>
-              <Text style={[styles.tableCell, styles.colTotal]}>{formatCurrency(item.subtotal)}</Text>
-            </View>
-          ))}
+          {quote.line_items.map((item, i) => {
+            const [title, ...scopeLines] = item.description.split('\n')
+            return (
+              <View key={i} style={styles.itemRow}>
+                <View style={styles.itemDescWrap}>
+                  <Text style={styles.itemTitle}>{title}</Text>
+                  {scopeLines.length > 0 && <Text style={styles.itemScope}>{scopeLines.join('\n')}</Text>}
+                </View>
+                <Text style={styles.itemPrice}>{formatCurrency(item.subtotal)}</Text>
+              </View>
+            )
+          })}
         </View>
 
         {/* Totals */}

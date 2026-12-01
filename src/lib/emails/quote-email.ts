@@ -16,7 +16,7 @@ export function defaultQuoteSubject(orgName: string): string {
 }
 
 export function defaultQuoteMessage(firstName: string | undefined, orgName: string): string {
-  return `Hi ${firstName || 'there'},\n\nThank you for your enquiry with ${orgName}. Please find your quote for the discussed work attached.`
+  return `Hi ${firstName || 'there'},\n\nThank you for your enquiry with ${orgName}. Please find your quote for the discussed work below.`
 }
 
 export function buildQuoteEmail(opts: { message: string; shell: EmailShell; total: number; approvalUrl: string }): { html: string; text: string } {
@@ -24,10 +24,10 @@ export function buildQuoteEmail(opts: { message: string; shell: EmailShell; tota
   const totalFmt = formatCurrency(total)
   const cta = `${amountPanel('Quote Total', totalFmt)}
     ${ctaButton(approvalUrl, 'View & Approve Quote')}
-    <p style="margin:0 0 16px;font-size:12px;color:#74808B;">Before accepting, please take a moment to review the quote details and our Terms &amp; Conditions, included with the attached PDF and shown on the approval page above.</p>`
+    <p style="margin:0 0 16px;font-size:12px;color:#74808B;">Before accepting, please take a moment to review the quote details and our Terms &amp; Conditions on the approval page above.</p>`
   const closing = `<p style="margin:0 0 16px;">This quote is valid for 14 days. If you'd like to proceed, click the button above. For any questions, feel free to call or reply to this email.</p>`
   const html = shellHtml(shell, `${paragraphsHtml(message)}\n    ${cta}\n    ${closing}`)
-  const text = `${message.trim()}\n\nQuote Total: ${totalFmt}\n\nView & Approve: ${approvalUrl}\n\nBefore accepting, please take a moment to review the quote details and our Terms & Conditions, included with the attached PDF and shown on the approval page above.\n\nThis quote is valid for 14 days. If you'd like to proceed, click the link above. For any questions, feel free to call or reply to this email.\n\n${signoffText(shell)}`
+  const text = `${message.trim()}\n\nQuote Total: ${totalFmt}\n\nView & Approve: ${approvalUrl}\n\nBefore accepting, please take a moment to review the quote details and our Terms & Conditions on the approval page above.\n\nThis quote is valid for 14 days. If you'd like to proceed, click the link above. For any questions, feel free to call or reply to this email.\n\n${signoffText(shell)}`
   return { html, text }
 }
 
@@ -58,14 +58,14 @@ export function buildBatchEmail(opts: {
       </tr>`).join('\n      ')
   const rowsText = quotes.map(q => `${q.quote_number} — ${formatCurrency(Number(q.total))} — View & Approve: ${siteUrl}/quote-approval/${q.id}`).join('\n')
 
-  const summaryLine = `<p style="margin:0 0 16px;">You'll find ${quotesWord} attached and summarised below — the initial deep clean and your ongoing regular service:</p>`
+  const summaryLine = `<p style="margin:0 0 16px;">Here's a summary of ${quotesWord} — the initial deep clean and your ongoing regular service:</p>`
   const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;border:1px solid rgba(44,62,80,0.10);">
       ${rowsHtml}
     </table>`
-  const tcNote = `<p style="margin:0 0 16px;font-size:12px;color:#74808B;">Before accepting, please take a moment to review each quote and our Terms &amp; Conditions, included with the attached PDFs and shown on the approval pages.</p>`
+  const tcNote = `<p style="margin:0 0 16px;font-size:12px;color:#74808B;">Before accepting, please take a moment to review each quote and our Terms &amp; Conditions on its approval page.</p>`
   const closing = `<p style="margin:0 0 16px;">Each quote is valid for 14 days from when it was issued. Just click through to approve, and we'll take care of the rest. If you have any questions or would like to adjust anything, simply reply to this email or give us a call.</p>`
 
   const html = shellHtml(shell, `${paragraphsHtml(message)}\n    ${summaryLine}\n    ${table}\n    ${tcNote}\n    ${closing}`)
-  const text = `${message.trim()}\n\nYou'll find ${quotesWord} attached and summarised below — the initial deep clean and your ongoing regular service:\n\n${rowsText}\n\nBefore accepting, please take a moment to review each quote and our Terms & Conditions, included with the attached PDFs and shown on the approval pages.\n\nEach quote is valid for 14 days from when it was issued. Just click through to approve, and we'll take care of the rest. If you have any questions or would like to adjust anything, simply reply to this email or give us a call.\n\n${signoffText(shell)}`
+  const text = `${message.trim()}\n\nHere's a summary of ${quotesWord} — the initial deep clean and your ongoing regular service:\n\n${rowsText}\n\nBefore accepting, please take a moment to review each quote and our Terms & Conditions on its approval page.\n\nEach quote is valid for 14 days from when it was issued. Just click through to approve, and we'll take care of the rest. If you have any questions or would like to adjust anything, simply reply to this email or give us a call.\n\n${signoffText(shell)}`
   return { html, text }
 }

@@ -785,12 +785,15 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
         </div>
       </div>
 
-      {emailDraft && (
+      {emailDraft && reviewQuoteId && (
         <SendEmailModal
           draft={emailDraft}
           sending={saving}
           onSend={sendReviewedQuote}
           onClose={() => setEmailDraft(null)}
+          previewUrl={`/api/quotes/${reviewQuoteId}/preview`}
+          pdfUrl={`/api/quotes/${reviewQuoteId}/pdf`}
+          documentLabel="quote"
         />
       )}
 

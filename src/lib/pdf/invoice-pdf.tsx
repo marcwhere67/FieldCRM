@@ -127,8 +127,6 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   colDesc: { flex: 4 },
-  colQty: { flex: 1, textAlign: 'right' },
-  colPrice: { flex: 1.5, textAlign: 'right' },
   colTotal: { flex: 1.5, textAlign: 'right' },
   totalsSection: {
     alignItems: 'flex-end',
@@ -370,15 +368,11 @@ export function InvoicePDF({ invoice, org, contact }: Props) {
         <View style={styles.section}>
           <View style={styles.tableHeader}>
             <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
-            <Text style={[styles.tableHeaderText, styles.colQty]}>Qty</Text>
-            <Text style={[styles.tableHeaderText, styles.colPrice]}>Unit Price</Text>
-            <Text style={[styles.tableHeaderText, styles.colTotal]}>Total</Text>
+            <Text style={[styles.tableHeaderText, styles.colTotal]}>Price</Text>
           </View>
           {invoice.line_items.map((item, i) => (
             <View key={i} style={styles.tableRow}>
               <Text style={[styles.tableCell, styles.colDesc]}>{item.description}</Text>
-              <Text style={[styles.tableCell, styles.colQty]}>{item.quantity}</Text>
-              <Text style={[styles.tableCell, styles.colPrice]}>{formatCurrency(item.unit_price)}</Text>
               <Text style={[styles.tableCell, styles.colTotal]}>{formatCurrency(item.subtotal)}</Text>
             </View>
           ))}
