@@ -12,7 +12,11 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    // "black-translucent" lets the iOS status bar float over page content as
+    // a frosted/semi-transparent overlay — on a solid navy header that reads
+    // as a blurry strip across the top. "black" gives a plain opaque status
+    // bar instead, so the navy underneath stays crisp.
+    statusBarStyle: "black",
     title: "Salt Air FieldCRM",
   },
   other: {

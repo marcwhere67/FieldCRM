@@ -48,9 +48,14 @@ export function useSync(): SyncContextValue {
 }
 
 export function SyncProvider({ children }: { children: React.ReactNode }) {
-  // Lazy init reads connectivity at first render (client) — avoids a synchronous
-  // setState in the mount effect. SSR has no navigator, so it assumes online.
-  const [online, setOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true))
+  // Always assume online for the first render on both server AND client, then
+  // correct it in the mount effect below. We used to gate on
+  // `typeof navigator !== 'undefined'` to detect SSR, but modern Node (20+)
+  // ships a global `navigator` with no `onLine` property — so that check was
+  // true during SSR too, `navigator.onLine` read as `undefined`, and the
+  // server rendered "Offline" while the client (with a real `navigator.onLine`)
+  // rendered "Online", causing a hydration mismatch on every page load.
+  const [online, setOnline] = useState(true)
   const [counts, setCounts] = useState<OutboxCounts>(EMPTY_COUNTS)
   const [records, setRecords] = useState<OutboxRecord[]>([])
   const [syncing, setSyncing] = useState(false)
@@ -101,6 +106,7 @@ export function SyncProvider({ children }: { children: React.ReactNode }) {
     // cascade; the rule can't see through the async hop.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void refresh()
+    setOnline(navigator.onLine)
 
     const onOnline = () => { setOnline(true); void syncNow() }
     const onOffline = () => setOnline(false)

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { anthropic } from '@/lib/anthropic'
+import { getCacheHeaders } from '@/lib/cache'
 
 export async function GET(req: NextRequest) {
   try {
@@ -76,7 +77,10 @@ Return ONLY the JSON array, no markdown, no explanation.`
     } catch {
       insights = []
     }
-    return NextResponse.json({ insights })
+    // This is a live LLM call (~3.5-4.5s) over 30-day stats that don't shift
+    // meaningfully between back-to-back dashboard visits — cache it so a
+    // repeat view within the window is instant instead of re-paying that cost.
+    return NextResponse.json({ insights }, { headers: getCacheHeaders('revalidate') })
   } catch {
     // AI unavailable (no credits, key not set, etc.) — return empty silently
     return NextResponse.json({ insights: [] })
