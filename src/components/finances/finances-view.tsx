@@ -25,7 +25,7 @@ const CATEGORY_DOT: Record<string, string> = {
 interface Invoice { id: string; invoice_number: string; status: string; total: number; amount_paid: number; due_date: string | null; paid_at: string | null; contacts: { first_name: string; last_name: string } | null }
 interface Payment { id: string; amount: number; method: string; recorded_at: string; invoices: { invoice_number: string } | null; contacts: { first_name: string; last_name: string } | null }
 interface Expense { id: string; category: string; description: string | null; amount: number; expense_date: string; tax_included: boolean; job_id: string | null; jobs: { title: string } | null }
-interface MonthBar { label: string; revenue: number; expenses: number }
+interface MonthBar { label: string; year: number; revenue: number; expenses: number }
 interface Props { invoices: Invoice[]; payments: Payment[]; initialExpenses: Expense[]; chartData: MonthBar[]; canManage: boolean }
 
 export function FinancesView({ invoices, payments, initialExpenses, chartData, canManage }: Props) {

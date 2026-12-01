@@ -34,12 +34,28 @@ export default async function FinancesPage() {
       .order('expense_date', { ascending: false }),
   ])
 
-  // Build last 6 months chart data
+  // Chart covers every month since the business's first recorded money, not a
+  // rolling window — the whole history is the point. Months are addressed as a
+  // single integer (year*12 + month) so the range maths never wraps wrong.
+  const monthKey = (d: Date) => d.getFullYear() * 12 + d.getMonth()
   const now = new Date()
-  const chartData = Array.from({ length: 6 }, (_, i) => {
-    const d = new Date(now.getFullYear(), now.getMonth() - (5 - i), 1)
-    const year = d.getFullYear()
-    const month = d.getMonth()
+  const nowKey = monthKey(now)
+
+  const dataKeys = [
+    ...(payments ?? []).map(p => monthKey(new Date(p.recorded_at))),
+    ...(expenses ?? []).map(e => monthKey(new Date(e.expense_date))),
+  ].filter(k => Number.isFinite(k) && k <= nowKey)
+
+  // Always render at least a 6-month frame (so a brand-new org isn't a single
+  // bar), and never more than 5 years, which guards against one stray
+  // back-dated record stretching the axis to nothing.
+  const earliestKey = dataKeys.length > 0 ? Math.min(...dataKeys) : nowKey
+  const startKey = Math.max(Math.min(earliestKey, nowKey - 5), nowKey - 59)
+
+  const chartData = Array.from({ length: nowKey - startKey + 1 }, (_, i) => {
+    const key = startKey + i
+    const year = Math.floor(key / 12)
+    const month = key % 12
     const label = MONTH_LABELS[month]
 
     const revenue = (payments ?? [])
@@ -56,7 +72,7 @@ export default async function FinancesPage() {
       })
       .reduce((s, e) => s + e.amount, 0)
 
-    return { label, revenue, expenses: exp }
+    return { label, year, revenue, expenses: exp }
   })
 
   // Normalise joins (Supabase returns arrays for joins)
