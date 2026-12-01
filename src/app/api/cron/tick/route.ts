@@ -3,6 +3,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { drainAutomationQueue } from '@/lib/automation-engine'
 import { generateRecurringJobs } from '@/lib/recurring'
 import { sendOverdueReminders } from '@/lib/overdue-reminders'
+import { sendJobReminders } from '@/lib/job-reminders'
 import { captureError } from '@/lib/monitor'
 
 const SOURCE = 'api/cron/tick'
@@ -39,6 +40,13 @@ export async function GET(req: NextRequest) {
   } catch (err) {
     await captureError(err, { source: SOURCE, level: 'error', context: { stage: 'overdue_reminders' } })
     out.overdueReminders = { error: true }
+  }
+
+  try {
+    out.jobReminders = await sendJobReminders(supabase)
+  } catch (err) {
+    await captureError(err, { source: SOURCE, level: 'error', context: { stage: 'job_reminders' } })
+    out.jobReminders = { error: true }
   }
 
   // Prune idempotency keys older than 24h — they only guard the brief window

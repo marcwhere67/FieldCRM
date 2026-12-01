@@ -77,6 +77,20 @@ export function notifyJobCompleted(
   }, { roles: OFFICE_ROLES, excludeUserId: completedByUserId })
 }
 
+// 24-hours-ahead heads-up for a job happening tomorrow. Sent once per job —
+// see reminder_sent_at in src/lib/job-reminders.ts for the idempotency guard.
+export function notifyJobReminder(
+  orgId: string,
+  job: { title: string; customerName?: string | null; jobId: string; whenLabel: string },
+): Promise<void> {
+  return sendPushToOrg(orgId, {
+    title: `Tomorrow: ${job.title}`,
+    body: [job.whenLabel, job.customerName].filter(Boolean).join(' · '),
+    url: `/jobs/${job.jobId}`,
+    tag: `fieldcrm-reminder-${job.jobId}`,
+  }, { roles: OFFICE_ROLES })
+}
+
 // A job was assigned to crew — pings only the assigned members (not whoever
 // created/assigned it).
 export function notifyJobAssigned(

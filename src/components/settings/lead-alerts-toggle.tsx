@@ -100,8 +100,8 @@ export function LeadAlertsToggle() {
             : state === 'denied'
             ? 'Notifications are blocked for this site. Allow them in your browser settings, then reload.'
             : subscribed
-            ? 'Push notifications land on this device for new leads, quote decisions, payments, and your jobs.'
-            : 'Get push notifications on this device for new leads, quote decisions, payments, and jobs assigned to you.'}
+            ? 'Push notifications land on this device for new leads, quote decisions, payments, jobs assigned to you, and a reminder the day before each job.'
+            : 'Get push notifications on this device for new leads, quote decisions, payments, jobs assigned to you, and a reminder the day before each job.'}
         </p>
       </div>
 
