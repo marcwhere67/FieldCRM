@@ -105,6 +105,22 @@ export async function POST(req: Request, { params }: { params: Promise<{ jobId: 
       .from('contacts').select('first_name, last_name, email, address_line1, suburb, state, postcode').eq('id', job.contact_id).single()
     if (!contact?.email) return NextResponse.json({ id: invoice.id, sent: false, warning: 'Contact has no email address' })
 
+    // Drafts get no invoice_number at INSERT (gapless numbering — see
+    // 2026-08-02_invoice_gapless_numbering.sql), so this route must finalize
+    // it before building the email/PDF, now that sending is actually going
+    // ahead. Every other send path does this via loadInvoiceSendContext(...,
+    // true) — this route sends directly via Gmail instead, so it was missing
+    // the equivalent call, leaving invoices permanently un-numbered once sent.
+    const { data: finalNumber, error: numErr } = await admin.rpc('finalize_invoice_number', { p_invoice_id: invoice.id })
+    if (numErr || !finalNumber) {
+      await captureError(numErr ?? new Error('finalize_invoice_number returned no value'), {
+        source: SOURCE, level: 'critical', orgId: profile.org_id, userId: profile.id,
+        context: { jobId: job.id, invoiceId: invoice.id, stage: 'finalize_number' },
+      })
+      return NextResponse.json({ id: invoice.id, sent: false, warning: 'Failed to assign invoice number' })
+    }
+    invoice.invoice_number = finalNumber
+
     const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://fieldcrm-sigma.vercel.app'
     const shell: EmailShell = { orgName: org.name ?? 'us', orgEmail: org.email, orgPhone: org.phone ?? null, senderName: profile.full_name, logoUrl: `${siteUrl}/salt-air-logo.png` }
     // Signature is keyed to `connected.user_id` — whoever's Gmail is actually
