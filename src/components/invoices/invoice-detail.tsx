@@ -192,7 +192,16 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
     })
   }
 
-  const canSend = invoice.status === 'draft'
+  // The review-and-send action stays a top-level button for the whole life of
+  // the invoice, not just while it is a draft — previously it vanished the
+  // moment an invoice was sent, leaving only a "Resend" item hidden in the ⋯
+  // menu. Void and fully-paid invoices have nothing left to send.
+  const hasRecipient = invoice.is_tac || !!contact?.email
+  const canSend = !['void', 'paid'].includes(invoice.status) && hasRecipient
+  const isFirstSend = invoice.status === 'draft'
+  const sendLabel = isFirstSend
+    ? (invoice.is_tac ? 'Send to TAC' : 'Send invoice')
+    : (invoice.is_tac ? 'Review & resend to TAC' : 'Review & resend')
   const canMarkPaid = ['sent', 'overdue', 'partial'].includes(displayStatus)
   const canVoid = !['void', 'paid'].includes(invoice.status)
   // Amend line items (scope changes / add-ons) only while unpaid and not void.
@@ -235,7 +244,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
             <button onClick={openReview} disabled={isPending || loadingDraft}
               style={{ backgroundColor: '#2563eb', color: '#fff', padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em' }}
               className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity disabled:opacity-40">
-              <Send className="w-3.5 h-3.5" />{loadingDraft ? 'Loading…' : 'Send invoice'}
+              <Send className="w-3.5 h-3.5" />{loadingDraft ? 'Loading…' : sendLabel}
             </button>
           )}
           {canMarkPaid && (
@@ -263,11 +272,6 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
               {canEdit && (
                 <DropdownMenuItem style={{ color: '#4A5A65', fontSize: 12 }} className="cursor-pointer hover:bg-[#F5F0EB]" onClick={() => setShowEdit(true)}>
                   <Pencil className="w-3.5 h-3.5 mr-2" />Edit invoice
-                </DropdownMenuItem>
-              )}
-              {invoice.status !== 'draft' && invoice.status !== 'void' && (invoice.is_tac || contact?.email) && (
-                <DropdownMenuItem style={{ color: '#4A5A65', fontSize: 12 }} className="cursor-pointer hover:bg-[#F5F0EB]" onClick={openReview}>
-                  <Send className="w-3.5 h-3.5 mr-2" />{invoice.is_tac ? 'Resend to TAC' : 'Resend email'}
                 </DropdownMenuItem>
               )}
               {canVoid && (
