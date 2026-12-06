@@ -10,7 +10,13 @@ import { ContactPicker } from '@/components/contacts/contact-picker'
 import { AddressPicker } from '@/components/properties/address-picker'
 import type { ServiceAddressSelection } from '@/lib/address'
 
-interface InvoiceLine extends MoneyLine { description: string }
+interface InvoiceLine extends MoneyLine {
+  description: string
+  // TAC-only, optional everywhere else (SPEC §9).
+  tac_code?: string
+  service_date?: string
+  duration_hours?: number
+}
 
 const C = { navy: '#2C3E50', muted: '#74808B', border: 'rgba(44,62,80,0.12)' }
 const inp = { width: '100%', padding: '8px 10px', fontSize: 13, border: `1px solid ${C.border}`, background: '#fff', color: C.navy }
@@ -37,6 +43,8 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
     { description: '', quantity: 1, unit_price: 0, tax_rate: 0, subtotal: 0 },
   ])
   const [saving, setSaving] = useState(false)
+  const [isTac, setIsTac] = useState(false)
+  const [purchaseOrder, setPurchaseOrder] = useState('')
 
   const { subtotal, tax, total } = computeTotals(lineItems)
 
@@ -66,6 +74,8 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
         contact_id: contactId, line_items: items,
         property_id: addressSel.property_id, service_address: serviceAddress,
         save_new: serviceAddress ? addressSel.save_new : false,
+        is_tac: isTac,
+        tac_purchase_order: isTac ? purchaseOrder.trim() || null : null,
       }),
     })
     const data = await res.json()
@@ -90,6 +100,26 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
           <p style={{ color: C.muted, fontSize: 11 }}>
             For clients billed directly with no quote step first — e.g. Airbnb/property-manager cleans.
           </p>
+
+          {/* Bill-to switch (SPEC §9). Off by default, so a normal invoice is
+              untouched; on, the extra TAC fields appear and nothing else moves. */}
+          <div style={{ border: `1px solid ${C.border}`, padding: '10px 12px', backgroundColor: isTac ? '#F3F7F5' : '#fff' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
+              <input type="checkbox" checked={isTac} onChange={e => setIsTac(e.target.checked)} style={{ accentColor: C.navy, width: 14, height: 14 }} />
+              <span style={{ color: C.navy, fontSize: 13 }}>Bill to TAC</span>
+            </label>
+            {isTac && (
+              <div className="space-y-2" style={{ marginTop: 10 }}>
+                <p style={{ color: C.muted, fontSize: 11, lineHeight: 1.5 }}>
+                  Addressed to the TAC, not the client. Pick the injured client below — they are identified on the invoice but never billed or chased.
+                </p>
+                <div>
+                  <label style={labelSt}>Purchase order number (if TAC supplied one)</label>
+                  <input value={purchaseOrder} onChange={e => setPurchaseOrder(e.target.value)} placeholder="PO-123456" style={inp} />
+                </div>
+              </div>
+            )}
+          </div>
 
           <div>
             <label style={labelSt}>Client</label>
@@ -135,6 +165,22 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
                 <button onClick={() => removeLine(i)} style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer', justifySelf: 'end' }} className="sm:justify-self-auto">
                   <Trash2 style={{ width: 13, height: 13 }} />
                 </button>
+                {isTac && (
+                  <div className="grid grid-cols-3 gap-2" style={{ gridColumn: '1 / -1', paddingTop: 2 }}>
+                    <div>
+                      <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Item no.</span>
+                      <input value={item.tac_code ?? ''} onChange={e => updateLine(i, 'tac_code', e.target.value)} placeholder="HH01" style={{ ...inp, padding: '5px 8px', fontSize: 12 }} />
+                    </div>
+                    <div>
+                      <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Date of service</span>
+                      <input type="date" value={item.service_date ?? ''} onChange={e => updateLine(i, 'service_date', e.target.value)} style={{ ...inp, padding: '5px 8px', fontSize: 12 }} />
+                    </div>
+                    <div>
+                      <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Hours</span>
+                      <input type="number" value={item.duration_hours ?? ''} onChange={e => updateLine(i, 'duration_hours', parseFloat(e.target.value) || 0)} min="0" step="0.25" style={{ ...inp, padding: '5px 8px', fontSize: 12, textAlign: 'right' }} />
+                    </div>
+                  </div>
+                )}
               </div>
             ))}
           </div>

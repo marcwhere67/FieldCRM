@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { parseBody, requireRole, jsonError, friendlyDbError, MANAGER_ROLES } from '@/lib/http'
 import { zUuid, zLineItems } from '@/lib/validation/common'
 import { zServiceAddress } from '@/lib/validation/address'
+import { tacInvoiceFieldsSchema } from '@/lib/validation/tac'
 import { resolveDocumentAddress } from '@/lib/properties'
 import { melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
@@ -15,7 +16,7 @@ const bodySchema = z.object({
   property_id: zUuid.nullish(),
   service_address: zServiceAddress.nullish(),
   save_new: z.boolean().optional().default(false),
-})
+}).extend(tacInvoiceFieldsSchema.partial().shape)
 
 // Standalone invoice — no quote/job behind it. Used for clients billed
 // per-visit with no quote step, e.g. Airbnb/property-manager cleans.
@@ -62,6 +63,10 @@ export async function POST(req: Request) {
       due_date: dueDate,
       property_id: address.property_id,
       service_address: address.service_address,
+      // Insurer billing (SPEC §9). The purchase order is only stored on a TAC
+      // invoice — invoices_tac_fields_require_is_tac rejects it otherwise.
+      is_tac: body.data.is_tac ?? false,
+      tac_purchase_order: body.data.is_tac ? body.data.tac_purchase_order ?? null : null,
     })
     .select('id')
     .single()

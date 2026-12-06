@@ -154,7 +154,10 @@ validator, RLS coverage). No UI, no PDF template, no reminder exclusion in code 
     Migrations `2026-12-05b_bank_name.sql` and `2026-12-05c_tac_invoice_email.sql`
     APPLIED to prod 2026-12-05 and verified (both columns present on `organisations`).
     All three TAC migrations are now live; code and prod schema are in step.
-    **Open — Phase 2c:** the `tac_items` library has a table, RLS and validation but no
+    **Phase 2c (2026-12-06):** "Bill to TAC" + PO + per-line TAC fields added to the
+    NEW invoice modal and `POST /api/invoices` too — previously TAC could only be set by
+    creating an invoice and then editing it.
+    **Open:** the `tac_items` library has a table, RLS and validation but no
     CRUD UI and no picker on the invoice line, so item codes are typed by hand.
     `overdue-reminders.ts` still has no test file. Interacts with P3-12 (cents): `tac_items.rate` is `numeric(12,2)` dollars
     like every other money column and moves with them.
