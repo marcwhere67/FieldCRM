@@ -216,7 +216,13 @@ export function validateTacInvoice(input: TacInvoiceInput): TacInvoiceResult {
 
   // Client details
   if (missing(input.clientName)) blockingIssues.push('Client name is required')
-  if (missing(input.clientDateOfBirth)) blockingIssues.push('Client date of birth is required')
+  // TAC's published list asks for the client's date of birth, but it is not
+  // worth blocking a send over: the claim number identifies the client, and a
+  // missing DOB is at worst a query from TAC rather than a rejection.
+  // Warned, not blocked, by decision 2026-12-06.
+  if (missing(input.clientDateOfBirth)) {
+    warnings.push('No client date of birth — TAC asks for it, so they may query this invoice')
+  }
   if (missing(input.clientAddress)) blockingIssues.push('Client address is required')
   if (missing(input.clientClaimNumber)) {
     if (missing(input.clientDateOfAccident)) {

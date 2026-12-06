@@ -142,6 +142,12 @@ date of service, description, duration or quantity, fee, GST, total) · purchase
 number · bank details. Delivered by email or post; the existing numbering, shared
 document counter and tax-invoice validator apply unchanged.
 
+**Required fields.** `validateTacInvoice` blocks a send that is missing anything TAC
+needs. Two deliberate softenings: the claim number may be replaced by the date of
+accident (TAC's own rule), and a missing **date of birth warns rather than blocks**
+(decided 2026-12-06) — the claim number identifies the client, so a missing DOB is at
+worst a query from TAC, not a rejection.
+
 **Behaviour.** TAC invoices otherwise behave as any other invoice, with one exception:
 they are **excluded from overdue/payment-reminder automation** (`where is_tac = false` in
 `src/lib/overdue-reminders.ts`). The client is the injured person, not the payer, and must

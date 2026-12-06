@@ -136,7 +136,6 @@ describe('validateTacInvoice', () => {
       ['businessAbn', 'ABN'],
       ['businessAddress', 'billing address'],
       ['clientName', 'Client name'],
-      ['clientDateOfBirth', 'date of birth'],
       ['clientAddress', 'Client address'],
       ['issueDate', 'Invoice date'],
     ]
@@ -145,6 +144,12 @@ describe('validateTacInvoice', () => {
       expect(r.ready, `${field} should block`).toBe(false)
       expect(r.blockingIssues.join(' ')).toContain(fragment)
     }
+  })
+
+  it('warns about a missing date of birth but still allows the send', () => {
+    const r = validateTacInvoice({ ...READY, clientDateOfBirth: null })
+    expect(r.ready).toBe(true)
+    expect(r.warnings.join(' ')).toContain('date of birth')
   })
 
   it('accepts a date of accident in place of an unknown claim number, with a warning', () => {
