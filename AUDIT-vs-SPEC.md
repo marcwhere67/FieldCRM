@@ -162,10 +162,33 @@ validator, RLS coverage). No UI, no PDF template, no reminder exclusion in code 
     accepts them — the columns and the validator existed since Phase 1 but nothing
     wrote to them, so the invoice always showed "not set". Review-and-send is now a
     permanent top-level button rather than draft-only.
-    **Open:** the `tac_items` library has a table, RLS and validation but no
-    CRUD UI and no picker on the invoice line, so item codes are typed by hand.
-    `overdue-reminders.ts` still has no test file. Interacts with P3-12 (cents): `tac_items.rate` is `numeric(12,2)` dollars
-    like every other money column and moves with them.
+    **Phase 2e (2026-12-06):** `tac_items` CRUD shipped as a "TAC item numbers" section
+    on the **Catalogue** page — not Settings: it is a price-book-shaped list you edit as
+    you learn TAC's codes, not set-and-forget config. `/api/tac-items` (+`/[id]`),
+    manager-only writes, archive-not-delete (sent invoices cite the code), duplicate-code
+    409. Invoice lines gained a datalist picker that fills description, rate and GST
+    treatment from the library, so a rate cannot drift from the fee schedule by a typo.
+    **Email layout (2026-12-06):** the TAC send built its own bare HTML and appended the
+    business name as body text; it now uses `buildInvoiceEmail` — same branded shell,
+    amount panel, bank block and signature as every other invoice email.
+    **DOB (2026-12-06):** a missing client date of birth warns rather than blocks
+    (Marc's call, recorded in SPEC §9) — TAC's own list names it as required.
+
+    **Builder workflow (2026-12-06, migration APPLIED to prod):**
+    `contacts.quote_email / invoice_email / cc_email` — optional per-document-type
+    recipients, each falling back to `contacts.email`, resolved in `src/lib/recipients.ts`
+    (+12 tests) and used by both send paths. The per-document service address is now shown
+    under the client name in the quotes and invoices lists and appended to the email
+    subject, so a builder's documents identify themselves. Address-picker wording changed
+    from "Client's default address" to "Client's own address" vs "Another site" — the old
+    label read as THE address, which is why changing a job's site meant editing the
+    contact record.
+
+    **Open:** `overdue-reminders.ts` still has no test file (the `is_tac` exclusion is
+    verified by reading plus the matching index predicate, not by a test). `is_tac` stays
+    a boolean until a second insurer exists, at which point Settings → Business → TAC
+    Invoicing should become a Payers tab. Interacts with P3-12 (cents): `tac_items.rate`
+    is `numeric(12,2)` dollars like every other money column and moves with them.
 
 **P2 — differentiators**
 9. 🟢 Quote-intelligence 2nd-open alert — DONE.
