@@ -90,6 +90,9 @@ live; capped by Gmail send limit); reviews (no negative-sentiment intercept, no 
 🔴 Missing: platform/SaaS billing, self-serve onboarding, lead capture beyond the web form
 (no Facebook Lead Ads, no call-tracking use), deals/quote_versions/checklists-as-modelled.
 
+🟡 Insurer billing (TAC, SPEC §9): data layer shipped 2026-12-05 (migration, types,
+validator, RLS coverage). No UI, no PDF template, no reminder exclusion in code yet.
+
 ## F. Differentiators
 
 | Differentiator | Status |
@@ -118,6 +121,43 @@ live; capped by Gmail send limit); reviews (no negative-sentiment intercept, no 
 6. 🔴 `tax_treatment` enum per line + documented rounding rule on the tax line. **Open.**
 7. 🟡 Phone E.164 — DONE. AU **address** state-enum + postcode still not enforced on write. **Open.**
 8. 🟢 Xero/MYOB CSV export + BAS GST summary — DONE.
+8b. 🟡 **Insurer billing — TAC (SPEC §9). Phase 1 (data layer) DONE 2026-12-05,
+    migration APPLIED to prod (`skzvczeflxiaifucrqgj`) 2026-12-05 and verified:
+    0 TAC invoices, 4 `tac_items` policies, 3 new invoice columns, overdue index
+    carries the `is_tac = false` predicate.**
+    Opt-in `is_tac` flag on the existing invoice — client stays `contact_id`, TAC is a
+    template constant, never a contact.
+    Shipped: `supabase/migrations/2026-12-05_tac_insurer_billing.sql` — 3 provider
+    columns on `organisations`; claim no./DOB/date-of-accident on `contacts`; `is_tac`,
+    `tac_purchase_order`, `tac_snapshot` + a CHECK tying the TAC-only fields to the flag
+    on `invoices`; `tac_items` library with role-tiered RLS (`tax_treatment` default
+    `gst_free` per §3) and a unique `(org_id, code)`; `invoices_overdue_idx` rebuilt with
+    an `is_tac = false` predicate so the Phase 2 reminder filter stays index-only.
+    Also `src/lib/validation/tac.ts` (pre-send TAC required-field validator, mirroring
+    `tax-invoice.ts`) + 24 tests; `zLineItem` extended with `tac_code`/`duration_hours`/
+    `qty`/`service_date` (it strips unknown keys, so TAC line data would otherwise have
+    been dropped silently); `tac_items` added to the gating RLS suite.
+    **Phase 2a DONE 2026-12-05:** reminder exclusion live in
+    `src/lib/overdue-reminders.ts`; the invoice send route hard-stops a TAC invoice so it
+    can never be emailed to the injured client; send context loads the TAC fields;
+    `src/lib/pdf/tac-invoice-pdf.tsx` renders the TAC template in TAC's section order
+    (+13 tests on the line maths; render verified). Follow-up migration
+    `2026-12-05b_bank_name.sql` adds `organisations.bank_name` — TAC requires it and
+    bank_details.sql never had it. Applied to prod 2026-12-05.
+    **Phase 2b DONE 2026-12-05:** `/api/invoices/[id]/pdf` branches to the TAC template
+    on `is_tac`; the send route now emails the TAC's address (never the contact), blocks
+    on a non-`tac.vic.gov.au` domain and on `validateTacInvoice`, and freezes
+    `tac_snapshot` at send; Settings → Business gained a TAC Invoicing panel (provider
+    name/type/Medicare stem, send-to address with a domain warning) plus Bank Name; the
+    invoice editor gained a "Bill to TAC" switch, PO number and per-line item no. /
+    date of service / hours; `src/lib/tac.ts` (+8 tests) resolves snapshot-over-contact.
+    Migrations `2026-12-05b_bank_name.sql` and `2026-12-05c_tac_invoice_email.sql`
+    APPLIED to prod 2026-12-05 and verified (both columns present on `organisations`).
+    All three TAC migrations are now live; code and prod schema are in step.
+    **Open — Phase 2c:** the `tac_items` library has a table, RLS and validation but no
+    CRUD UI and no picker on the invoice line, so item codes are typed by hand.
+    `overdue-reminders.ts` still has no test file. Interacts with P3-12 (cents): `tac_items.rate` is `numeric(12,2)` dollars
+    like every other money column and moves with them.
 
 **P2 — differentiators**
 9. 🟢 Quote-intelligence 2nd-open alert — DONE.

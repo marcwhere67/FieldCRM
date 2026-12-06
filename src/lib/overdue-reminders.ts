@@ -27,6 +27,11 @@ export async function sendOverdueReminders(supabase: SupabaseClient): Promise<{ 
     .from('invoices')
     .select('id, invoice_number, org_id, total, amount_paid, deposit_credit, due_date, last_reminder_at, contacts!invoices_contact_id_fkey(first_name, email)')
     .in('status', ['sent', 'partial'])
+    // TAC invoices are paid by the insurer, not the contact (SPEC §9). The
+    // contact here is the injured client, who must never be chased for money
+    // TAC owes. Matches the invoices_overdue_idx predicate, so this stays
+    // index-only.
+    .eq('is_tac', false)
     .not('due_date', 'is', null)
     .lt('due_date', today)
     .or(`last_reminder_at.is.null,last_reminder_at.lt.${reminderCutoff}`)

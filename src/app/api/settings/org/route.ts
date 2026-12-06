@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { requireRole, parseBody, jsonError, friendlyDbError } from '@/lib/http'
 import { zRequiredText, zNullableText } from '@/lib/validation/common'
 import { zAbnOptional } from '@/lib/validation/abn'
+import { zTacEmailOptional } from '@/lib/validation/tac'
 
 // `abn` is checksum-validated (modulus-89) and stored in the canonical
 // `12 345 678 901` form. An empty ABN is allowed — a tenant may not have one
@@ -19,9 +20,15 @@ const orgSchema = z.object({
   bank_bsb: zNullableText(10),
   bank_account_number: zNullableText(30),
   bank_payid: zNullableText(100),
+  bank_name: zNullableText(200),
   payment_instructions: zNullableText(1000),
   website: zNullableText(300),
   instagram_url: zNullableText(300),
+  // Insurer billing — TAC (SPEC §9).
+  provider_name: zNullableText(200),
+  provider_type: zNullableText(200),
+  provider_medicare_stem: zNullableText(20),
+  tac_invoice_email: zTacEmailOptional,
 })
 
 export async function PATCH(req: Request) {

@@ -133,6 +133,12 @@ export const zLineItem = z.object({
   unit_price: zNumericLike.pipe(z.number().finite()),
   subtotal: zNumericLike.pipe(z.number().finite()).optional(),
   tax_rate: zNumericLike.pipe(z.number().finite().min(0).max(100)).optional(),
+  // Insurer billing — TAC (SPEC §9). Optional everywhere, so non-TAC lines are
+  // unaffected; without these keys declared here z.object would strip them.
+  tac_code: zShortText(50).optional(),
+  duration_hours: zNumericLike.pipe(z.number().finite().min(0).max(24 * 31)).optional(),
+  qty: zNumericLike.pipe(z.number().finite().min(0)).optional(),
+  service_date: zDateOnly.optional(),
 })
 
 export const zLineItems = z.array(zLineItem).max(500, 'Too many line items')

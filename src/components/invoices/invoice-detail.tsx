@@ -45,6 +45,7 @@ interface Invoice {
   line_items: LineItem[]; stripe_payment_link: string | null; created_at: string
   job_id: string | null; quote_id: string | null
   property_id?: string | null; service_address?: ServiceAddress | null
+  is_tac?: boolean; tac_purchase_order?: string | null
   contacts: Contact | Contact[] | null
   jobs: { id: string; title: string } | { id: string; title: string }[] | null
   quotes: { id: string; quote_number: string } | { id: string; quote_number: string }[] | null
@@ -532,6 +533,8 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
           contactId={contact?.id ?? ''}
           initialPropertyId={invoice.property_id}
           initialServiceAddress={invoice.service_address}
+          initialIsTac={invoice.is_tac}
+          initialPurchaseOrder={invoice.tac_purchase_order}
           onClose={() => setShowEdit(false)}
           onSaved={onInvoiceEdited}
         />

@@ -65,11 +65,13 @@ const TABLES: Record<string, (ctx: SeedCtx) => Record<string, unknown>> = {
   automation_queue: ({ orgId }) => ({ org_id: orgId, scheduled_for: new Date().toISOString() }),
   form_submissions: ({ orgId, seeded }) => ({ org_id: orgId, form_id: seeded.forms }),
   call_tracking_numbers: ({ orgId }) => ({ org_id: orgId, phone_number: '+61400000000' }),
+  tac_items: ({ orgId }) => ({ org_id: orgId, code: 'RLS-FIXTURE', description: 'RLS fixture item', rate: 10 }),
 }
 
 /**
- * The org-scoped tables this suite MUST cover, taken from supabase/schema.sql
- * (every `public` table with `org_id`, minus `organisations`/`users`). The
+ * The org-scoped tables this suite MUST cover: every `public` table with
+ * `org_id` in supabase/schema.sql (minus `organisations`/`users`), plus
+ * migration-added tables as they are covered here (`tac_items`, SPEC §9). The
  * coverage test below asserts TABLES matches this exactly — a static check that
  * can't pass vacuously the way an information_schema probe can when PostgREST
  * doesn't expose it. Add a new org-scoped table to the schema → add it here and
@@ -78,8 +80,8 @@ const TABLES: Record<string, (ctx: SeedCtx) => Record<string, unknown>> = {
 const EXPECTED_ORG_SCOPED_TABLES = [
   'automation_queue', 'call_tracking_numbers', 'campaigns', 'contacts', 'conversations',
   'expenses', 'form_submissions', 'forms', 'invoices', 'jobs', 'messages', 'payments',
-  'pipeline_stages', 'properties', 'quotes', 'reviews', 'services', 'timesheets',
-  'visits', 'workflow_executions', 'workflows',
+  'pipeline_stages', 'properties', 'quotes', 'reviews', 'services', 'tac_items',
+  'timesheets', 'visits', 'workflow_executions', 'workflows',
 ].sort()
 
 interface Fixture {

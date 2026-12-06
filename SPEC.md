@@ -76,7 +76,8 @@ webhook_deliveries, feature_flags, usage_counters, subscription).
 
 ## 5. Modules (done = UI + server actions + tests + RLS coverage)
 Auth/tenancy · contacts+properties · lead capture · pipeline · price book + quoting ·
-scheduling/dispatch · offline-first field PWA · invoicing · payments · automation
+scheduling/dispatch · offline-first field PWA · invoicing · insurer billing (TAC) ·
+payments · automation
 engine · two-way messaging · reviews · reporting · AI layer · settings · client portal ·
 platform billing.
 
@@ -98,3 +99,53 @@ tax invoices) · sub-second UI (LCP < 2s on 4G mobile).
 Per phase: state phase + acceptance criteria → list files before writing → write full
 code (no placeholders/TODOs) → write tests → give exact migration + verify commands →
 report done / deferred / assumptions. Stop for review before the next phase.
+
+## 9. Third-party / insurer billing — TAC (Victoria)
+Some work is delivered to a **client** but paid by an **insurer**. TAC — Victoria's
+no-fault transport accident injury insurer — is the first such payer, funding **household
+help / domestic assistance** for injured clients. The rule: this is a normal invoice with
+a different bill-to, never a parallel invoice entity.
+
+Two preconditions sit outside the software: the business must be a **registered TAC
+provider** (that registration, not the invoice, is where TAC gets the bank details), and
+the service must normally be **approved by TAC for that client** first — which is where a
+purchase order number comes from.
+
+**Party model.** `contact_id` remains the client, so job linkage, history and lifetime
+value keep working unchanged. TAC is never stored as a contact; the payer identity is a
+constant rendered by the template (TAC, GPO Box 2751, Melbourne VIC 3001). A single
+`is_tac` flag on the invoice selects the behaviour. Default false — the standard invoice
+editor and PDF are unchanged for every non-TAC invoice.
+
+**Fields.**
+- `organisations`: `provider_name`, `provider_type`, `provider_medicare_stem`. Set once
+  in Settings. Business name, ABN, address and bank details already exist and are reused.
+- `contacts`: `tac_claim_number`, `date_of_birth`, `tac_date_of_accident`. Entered once
+  per client; client name and address already exist.
+- `invoices`: `is_tac`, `tac_purchase_order`, and `tac_snapshot jsonb` holding the
+  client's claim number / DOB / date of accident **copied at send time**. Editing a
+  contact must never retrospectively alter a submitted invoice.
+- `tac_items` (new): `code`, `description`, `rate`, `unit` (`hours | qty`),
+  `tax_treatment` default `gst_free`. A tenant-owned library grown through use, not an
+  import of the published fee schedule. Selecting an item fills description and rate.
+- `line_items`: optional `tac_code`, `duration_hours`, `qty`, `service_date` (TAC's
+  "date of service" is per line, since one invoice can span several dates). Additive —
+  existing rows are untouched and no backfill is required. These keys must be declared
+  in `zLineItem`, which strips anything undeclared.
+
+**GST.** TAC lines default to `gst_free` per §3. The GST column still prints, showing
+`$0.00`, because TAC requires the field to be present. Overridable per line.
+
+**PDF.** A second template selected by `is_tac`, in TAC's own section order: TAC details ·
+your business details · client details · provider details · service lines (item number,
+date of service, description, duration or quantity, fee, GST, total) · purchase order
+number · bank details. Delivered by email or post; the existing numbering, shared
+document counter and tax-invoice validator apply unchanged.
+
+**Behaviour.** TAC invoices otherwise behave as any other invoice, with one exception:
+they are **excluded from overdue/payment-reminder automation** (`where is_tac = false` in
+`src/lib/overdue-reminders.ts`). The client is the injured person, not the payer, and must
+never be chased for money the insurer owes.
+
+**Extensibility.** `is_tac` is deliberately a boolean, not a payer enum. A second insurer
+(WorkSafe, NDIS) is a schema change at that time, not speculative generality now.

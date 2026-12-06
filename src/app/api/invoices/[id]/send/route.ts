@@ -7,6 +7,9 @@ import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer'
 import { parseBody, jsonError, friendlyDbError } from '@/lib/http'
 import { zShortText, zLongText } from '@/lib/validation/common'
 import { validateTaxInvoice } from '@/lib/validation/tax-invoice'
+import { validateTacInvoice, isTacDomain } from '@/lib/validation/tac'
+import { TacInvoicePDF } from '@/lib/pdf/tac-invoice-pdf'
+import { resolveTacClient, buildTacSnapshot, contactName, formatContactAddress } from '@/lib/tac'
 import { getGmailAccessToken, sendEmailViaGmail } from '@/lib/gmail'
 import { resolveSenderSignatureHtml } from '@/lib/emails/signature'
 import { InvoicePDF } from '@/lib/pdf/invoice-pdf'
@@ -46,6 +49,111 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const parsed = await parseBody(req, sendSchema)
   if (!parsed.ok) return parsed.response
+
+  // ---------------------------------------------------------------------
+  // TAC invoices take a different route entirely (SPEC §9): they go to the
+  // insurer's invoicing address, never to `contactEmail` — the contact here is
+  // the injured client, who must never be asked to pay what the TAC owes.
+  // ---------------------------------------------------------------------
+  if (invoice.is_tac) {
+    const tacEmail = org?.tac_invoice_email?.trim() || null
+    if (!tacEmail) {
+      return jsonError(
+        'No TAC invoicing email is set. Add it in Settings → Business → TAC Invoicing before sending.',
+        422,
+        { isTac: true },
+      )
+    }
+    // A TAC invoice carries the client's claim number, date of birth and home
+    // address, so a mistyped domain is a disclosure rather than a bounce.
+    if (!isTacDomain(tacEmail)) {
+      return jsonError(
+        `The TAC invoicing address (${tacEmail}) is not a tac.vic.gov.au address. ` +
+          'Correct it in Settings before sending — a TAC invoice contains the client\'s personal details.',
+        422,
+        { isTac: true },
+      )
+    }
+
+    const readiness = validateTacInvoice({
+      providerName: org?.provider_name ?? null,
+      providerType: org?.provider_type ?? null,
+      businessName: org?.name ?? null,
+      businessAbn: org?.abn ?? null,
+      businessAddress: org?.address ?? null,
+      bankAccountName: org?.bank_account_name ?? null,
+      bankBsb: org?.bank_bsb ?? null,
+      bankAccountNumber: org?.bank_account_number ?? null,
+      clientName: contactName(contact) || null,
+      clientAddress: formatContactAddress(contact),
+      clientClaimNumber: contact?.tac_claim_number ?? null,
+      clientDateOfBirth: contact?.date_of_birth ?? null,
+      clientDateOfAccident: contact?.tac_date_of_accident ?? null,
+      lineItems: invoice.line_items,
+      issueDate: invoice.created_at ?? null,
+    })
+    if (!readiness.ready) {
+      return jsonError(
+        `This TAC invoice isn't ready to send: ${readiness.blockingIssues.join(' ')}`,
+        422,
+        { isTac: true, blockingIssues: readiness.blockingIssues },
+      )
+    }
+
+    // Freeze the client's claim details onto the invoice, so editing the
+    // contact later can never alter a document already sent to the TAC.
+    const snapshot = buildTacSnapshot(contact)
+
+    try {
+      const accessToken = await getGmailAccessToken(profile.org_id, profile.id)
+      const pdfBuffer = await renderToBuffer(
+        React.createElement(TacInvoicePDF, {
+          invoice, org, client: resolveTacClient(snapshot, contact),
+        }) as React.ReactElement<DocumentProps>,
+      )
+      const tacSubject =
+        parsed.data.subject ||
+        `Invoice ${invoice.invoice_number} — ${contactName(contact)}` +
+          (snapshot.claim_number ? ` (claim ${snapshot.claim_number})` : '')
+      const tacBody =
+        parsed.data.message ||
+        `Please find attached invoice ${invoice.invoice_number} for services provided to ` +
+          `${contactName(contact)}` +
+          (snapshot.claim_number ? `, TAC claim ${snapshot.claim_number}` : '') +
+          `.\n\n${org?.name ?? ''}`
+      const fromHeader = shell.orgName ? `"${shell.orgName.replace(/"/g, '')}" <${orgEmail}>` : orgEmail
+
+      await sendEmailViaGmail(
+        accessToken, fromHeader, tacEmail, tacSubject,
+        `<p>${tacBody.replace(/\n/g, '<br>')}</p>`, tacBody,
+        [{ filename: `${invoice.invoice_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' }],
+        parsed.data.cc,
+      )
+
+      const nextStatus = invoice.status === 'draft' ? 'sent' : invoice.status
+      const { error } = await supabase.from('invoices').update({
+        status: nextStatus, sent_at: new Date().toISOString(), tac_snapshot: snapshot,
+      }).eq('id', id)
+      if (error) {
+        await captureError(error, {
+          source: SOURCE, level: 'error', orgId: profile.org_id, userId: profile.id,
+          context: { stage: 'tac_status_update', invoiceId: id },
+        })
+        return jsonError(friendlyDbError(error), 500)
+      }
+
+      return NextResponse.json({ sent: true, sentTo: tacEmail, warnings: readiness.warnings })
+    } catch (err) {
+      await captureError(err, {
+        source: SOURCE, level: 'warning', orgId: profile.org_id, userId: profile.id,
+        context: { stage: 'tac_gmail_send', invoiceId: id },
+      })
+      return NextResponse.json(
+        { sent: false, error: err instanceof Error ? err.message : 'Email could not be sent' },
+        { status: 502 },
+      )
+    }
+  }
   const subject = parsed.data.subject || defaultInvoiceSubject(shell.orgName, invoice.invoice_number)
   const message = parsed.data.message || defaultInvoiceMessage(firstName, shell.orgName)
 

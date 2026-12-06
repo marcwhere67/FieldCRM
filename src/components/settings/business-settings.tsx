@@ -13,7 +13,7 @@ const C = {
 
 const TIMEZONES = ['Australia/Sydney','Australia/Melbourne','Australia/Brisbane','Australia/Perth','Australia/Adelaide','Australia/Darwin','Australia/Hobart','Pacific/Auckland']
 
-interface Org { id: string; name: string; abn: string | null; phone: string | null; email: string | null; address: string | null; default_payment_terms_days: number; timezone: string; subscription_plan: string; bank_account_name?: string | null; bank_bsb?: string | null; bank_account_number?: string | null; bank_payid?: string | null; payment_instructions?: string | null; website?: string | null; instagram_url?: string | null }
+interface Org { id: string; name: string; abn: string | null; phone: string | null; email: string | null; address: string | null; default_payment_terms_days: number; timezone: string; subscription_plan: string; bank_account_name?: string | null; bank_bsb?: string | null; bank_account_number?: string | null; bank_payid?: string | null; payment_instructions?: string | null; website?: string | null; instagram_url?: string | null; bank_name?: string | null; provider_name?: string | null; provider_type?: string | null; provider_medicare_stem?: string | null; tac_invoice_email?: string | null }
 
 export function BusinessSettings({ org }: { org: Org }) {
   const [saving, setSaving] = useState(false)
@@ -23,6 +23,10 @@ export function BusinessSettings({ org }: { org: Org }) {
     default_payment_terms_days: String(org.default_payment_terms_days), timezone: org.timezone,
     bank_account_name: org.bank_account_name ?? '', bank_bsb: org.bank_bsb ?? '',
     bank_account_number: org.bank_account_number ?? '', bank_payid: org.bank_payid ?? '',
+    bank_name: org.bank_name ?? '',
+    provider_name: org.provider_name ?? '', provider_type: org.provider_type ?? '',
+    provider_medicare_stem: org.provider_medicare_stem ?? '',
+    tac_invoice_email: org.tac_invoice_email ?? '',
     payment_instructions: org.payment_instructions ?? '',
     website: org.website ?? '', instagram_url: org.instagram_url ?? '',
   })
@@ -112,9 +116,15 @@ export function BusinessSettings({ org }: { org: Org }) {
           <h3 style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>Bank / Payment Details</h3>
           <p style={{ color: C.muted, fontSize: 12, marginTop: 3 }}>Shown on invoices and receipts so clients can pay by bank transfer</p>
         </div>
-        <div>
-          <label style={labelStyle}>Account Name</label>
-          <input value={form.bank_account_name} onChange={e => set('bank_account_name', e.target.value)} placeholder="Salt Air Cleaning Pty Ltd" style={inputStyle} className="focus:border-[#76A58F]" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label style={labelStyle}>Account Name</label>
+            <input value={form.bank_account_name} onChange={e => set('bank_account_name', e.target.value)} placeholder="Salt Air Cleaning Pty Ltd" style={inputStyle} className="focus:border-[#76A58F]" />
+          </div>
+          <div>
+            <label style={labelStyle}>Bank Name</label>
+            <input value={form.bank_name} onChange={e => set('bank_name', e.target.value)} placeholder="Commonwealth Bank" style={inputStyle} className="focus:border-[#76A58F]" />
+          </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
@@ -134,6 +144,39 @@ export function BusinessSettings({ org }: { org: Org }) {
           <label style={labelStyle}>Payment Instructions (optional)</label>
           <input value={form.payment_instructions} onChange={e => set('payment_instructions', e.target.value)} placeholder="Please use your invoice number as the payment reference" style={inputStyle} className="focus:border-[#76A58F]" />
         </div>
+      </div>
+
+      <div style={{ backgroundColor: '#fff', border: `1px solid rgba(44,62,80,0.09)`, padding: 20 }} className="space-y-4">
+        <div>
+          <h3 style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>TAC Invoicing</h3>
+          <p style={{ color: C.muted, fontSize: 12, marginTop: 3 }}>Only used on invoices marked &ldquo;Bill to TAC&rdquo;. Leave blank if you don&rsquo;t invoice the TAC.</p>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label style={labelStyle}>Provider Name</label>
+            <input value={form.provider_name} onChange={e => set('provider_name', e.target.value)} placeholder="Salt Air Cleaning" style={inputStyle} className="focus:border-[#76A58F]" />
+          </div>
+          <div>
+            <label style={labelStyle}>Provider Type</label>
+            <input value={form.provider_type} onChange={e => set('provider_type', e.target.value)} placeholder="Household help" style={inputStyle} className="focus:border-[#76A58F]" />
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div>
+            <label style={labelStyle}>Medicare Stem (optional)</label>
+            <input value={form.provider_medicare_stem} onChange={e => set('provider_medicare_stem', e.target.value)} placeholder="Leave blank if not applicable" style={inputStyle} className="focus:border-[#76A58F]" />
+          </div>
+          <div>
+            <label style={labelStyle}>Send TAC Invoices To</label>
+            <input value={form.tac_invoice_email} onChange={e => set('tac_invoice_email', e.target.value)} placeholder="invoices@tac.vic.gov.au" style={inputStyle} className="focus:border-[#76A58F]" />
+          </div>
+        </div>
+        {form.tac_invoice_email.trim() !== '' && !form.tac_invoice_email.trim().toLowerCase().endsWith('@tac.vic.gov.au') && (
+          <p style={{ color: '#b45309', fontSize: 12, lineHeight: 1.5 }}>
+            That isn&rsquo;t a <strong>tac.vic.gov.au</strong> address. TAC invoices carry the client&rsquo;s
+            claim number, date of birth and home address — double-check it before sending.
+          </p>
+        )}
       </div>
 
       <div style={{ backgroundColor: '#fff', border: `1px solid rgba(44,62,80,0.09)`, padding: 20 }}>

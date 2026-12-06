@@ -19,7 +19,7 @@ export async function loadInvoiceSendContext(req: Request, id: string, finalizeN
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('id, invoice_number, org_id, contact_id, status, line_items, subtotal, tax, total, notes, deposit_credit, service_address, due_date, created_at, stripe_payment_link, contacts!invoices_contact_id_fkey(first_name, last_name, email, address_line1, address_line2, suburb, state, postcode), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
+    .select('id, invoice_number, org_id, contact_id, status, line_items, subtotal, tax, total, notes, deposit_credit, service_address, due_date, created_at, stripe_payment_link, is_tac, tac_purchase_order, tac_snapshot, contacts!invoices_contact_id_fkey(first_name, last_name, email, address_line1, address_line2, suburb, state, postcode, tac_claim_number, date_of_birth, tac_date_of_accident), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
     .eq('id', id).eq('org_id', profile.org_id).single()
   if (!invoice) return { error: NextResponse.json({ error: 'Invoice not found' }, { status: 404 }) }
 
@@ -37,7 +37,7 @@ export async function loadInvoiceSendContext(req: Request, id: string, finalizeN
 
   const { data: org } = await supabase
     .from('organisations')
-    .select('name, phone, email, address, abn, bank_account_name, bank_bsb, bank_account_number, bank_payid, payment_instructions')
+    .select('name, phone, email, address, abn, bank_account_name, bank_bsb, bank_account_number, bank_payid, payment_instructions, bank_name, provider_name, provider_type, provider_medicare_stem, tac_invoice_email')
     .eq('id', profile.org_id).single()
   const orgEmail = org?.email
   if (!orgEmail) {

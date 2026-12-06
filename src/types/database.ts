@@ -21,6 +21,11 @@ export interface Organisation {
   default_payment_terms_days: number
   timezone: string
   subscription_plan: string
+  // Insurer billing — TAC (SPEC §9). Provider is always the business.
+  bank_name: string | null
+  provider_name: string | null
+  provider_type: string | null
+  provider_medicare_stem: string | null
 }
 
 export interface User {
@@ -65,6 +70,10 @@ export interface Contact {
   assigned_to: string | null
   last_contacted_at: string | null
   do_not_contact: boolean
+  // Insurer billing — TAC (SPEC §9). Entered once per client, not per invoice.
+  tac_claim_number: string | null
+  date_of_birth: string | null
+  tac_date_of_accident: string | null
 }
 
 export interface Property {
@@ -106,6 +115,47 @@ export interface LineItem {
   unit_price: number
   tax_rate: number
   subtotal: number
+  /** TAC or MBS item number (SPEC §9). Present only on TAC invoice lines. */
+  tac_code?: string
+  /** TAC "duration of service (in hours)" — used when the item's unit is `hours`. */
+  duration_hours?: number
+  /** TAC "quantity of service" — used when the item's unit is `qty`. */
+  qty?: number
+  /** TAC "date of service" (YYYY-MM-DD). Per line, since one invoice can span dates. */
+  service_date?: string
+}
+
+export type TacItemUnit = 'hours' | 'qty'
+export type TaxTreatment = 'gst' | 'gst_free' | 'input_taxed'
+
+/**
+ * A tenant-owned library of TAC/MBS items, grown through use rather than
+ * imported from the published fee schedule (SPEC §9).
+ */
+export interface TacItem {
+  id: string
+  created_at: string
+  updated_at: string
+  org_id: string
+  code: string
+  description: string
+  rate: number
+  unit: TacItemUnit
+  tax_treatment: TaxTreatment
+  active: boolean
+  notes: string | null
+}
+
+/**
+ * Client claim details frozen onto the invoice at send time, so editing a
+ * contact can never retrospectively alter an invoice already sent to TAC.
+ */
+export interface TacSnapshot {
+  claim_number: string | null
+  date_of_birth: string | null
+  date_of_accident: string | null
+  client_name: string
+  client_address: string | null
 }
 
 export interface Quote {
@@ -196,6 +246,11 @@ export interface Invoice {
   stripe_payment_intent_id: string | null
   pdf_url: string | null
   notes: string | null
+  /** Bill-to is TAC, not the contact (SPEC §9). contact_id stays the client. */
+  is_tac: boolean
+  tac_purchase_order: string | null
+  /** Null until sent; written by the send path. */
+  tac_snapshot: TacSnapshot | null
 }
 
 export interface Timesheet {

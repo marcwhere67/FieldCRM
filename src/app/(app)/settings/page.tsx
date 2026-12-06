@@ -3,22 +3,28 @@ import { SettingsView } from '@/components/settings/settings-view'
 import { captureError } from '@/lib/monitor'
 import { redirect } from 'next/navigation'
 
-const ORG_FIELDS = 'id, name, abn, phone, email, address, default_payment_terms_days, timezone, subscription_plan, bank_account_name, bank_bsb, bank_account_number, bank_payid, payment_instructions'
+const ORG_FIELDS = 'id, name, abn, phone, email, address, default_payment_terms_days, timezone, subscription_plan, bank_account_name, bank_bsb, bank_account_number, bank_payid, payment_instructions, provider_name, provider_type, provider_medicare_stem'
 
-// website/instagram_url ship via a separate migration (user_email_signature.sql)
-// that may not be applied to every environment yet. Falls back to the base
+// Fields from migrations that may not be applied in every environment yet
+// (user_email_signature.sql, 2026-12-05b_bank_name.sql, 2026-12-05c_tac_invoice_email.sql).
+const ORG_OPTIONAL_FIELDS = 'website, instagram_url, bank_name, tac_invoice_email'
+
+// The optional fields above ship via separate migrations that may not be
+// applied to every environment yet. Falls back to the base
 // field set — rather than breaking the whole Settings page — if it isn't.
 async function fetchOrg(supabase: Awaited<ReturnType<typeof createClient>>, orgId: string) {
   const withSocials = await supabase
-    .from('organisations').select(`${ORG_FIELDS}, website, instagram_url`).eq('id', orgId).single()
+    .from('organisations').select(`${ORG_FIELDS}, ${ORG_OPTIONAL_FIELDS}`).eq('id', orgId).single()
   if (!withSocials.error) return withSocials.data
 
   await captureError(withSocials.error, {
     source: 'settings/page', level: 'warning', orgId,
-    context: { stage: 'org_fetch_with_socials', hint: 'has supabase/migrations/user_email_signature.sql been applied?' },
+    context: { stage: 'org_fetch_with_socials', hint: 'has user_email_signature.sql / 2026-12-05b / 2026-12-05c been applied?' },
   })
   const base = await supabase.from('organisations').select(ORG_FIELDS).eq('id', orgId).single()
-  return base.data ? { ...base.data, website: null, instagram_url: null } : null
+  return base.data
+    ? { ...base.data, website: null, instagram_url: null, bank_name: null, tac_invoice_email: null }
+    : null
 }
 
 // email_signature_template ships via 2026-08-01_custom_email_signature.sql,

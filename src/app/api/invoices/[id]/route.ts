@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { parseBody, requireRole, jsonError, friendlyDbError, MANAGER_ROLES } from '@/lib/http'
 import { zLineItems, zUuid } from '@/lib/validation/common'
 import { zServiceAddress } from '@/lib/validation/address'
+import { tacInvoiceFieldsSchema } from '@/lib/validation/tac'
 import { resolveDocumentAddress } from '@/lib/properties'
 import { captureError } from '@/lib/monitor'
 
@@ -13,7 +14,7 @@ const bodySchema = z.object({
   property_id: zUuid.nullish(),
   service_address: zServiceAddress.nullish(),
   save_new: z.boolean().optional().default(false),
-})
+}).extend(tacInvoiceFieldsSchema.partial().shape)
 
 // Amend an existing invoice's line items (scope changes / add-ons). Only
 // unpaid, non-void invoices can be edited — a paid or part-paid invoice must
@@ -56,7 +57,22 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
   const { error } = await supabase
     .from('invoices')
-    .update({ line_items, property_id: address.property_id, service_address: address.service_address })
+    .update({
+      line_items,
+      property_id: address.property_id,
+      service_address: address.service_address,
+      // TAC fields (SPEC §9) — only written when the editor sends them.
+      // Switching the flag OFF must clear the TAC-only columns in the same
+      // statement: invoices_tac_fields_require_is_tac would otherwise reject
+      // the update for leaving an orphan purchase order or snapshot behind.
+      ...(body.data.is_tac === undefined
+        ? body.data.tac_purchase_order === undefined
+          ? {}
+          : { tac_purchase_order: body.data.tac_purchase_order ?? null }
+        : body.data.is_tac
+          ? { is_tac: true, tac_purchase_order: body.data.tac_purchase_order ?? null }
+          : { is_tac: false, tac_purchase_order: null, tac_snapshot: null }),
+    })
     .eq('id', id)
     .eq('org_id', profile.org_id)
 

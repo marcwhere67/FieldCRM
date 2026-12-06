@@ -5,6 +5,8 @@ import React from 'react'
 import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer'
 import { createClient } from '@/lib/supabase/server'
 import { InvoicePDF } from '@/lib/pdf/invoice-pdf'
+import { TacInvoicePDF } from '@/lib/pdf/tac-invoice-pdf'
+import { resolveTacClient } from '@/lib/tac'
 import { melbourneDateOnly } from '@/lib/format'
 
 // Service date = when the work was (or is) done: actual start if present, else scheduled.
@@ -29,7 +31,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('id, invoice_number, org_id, status, line_items, subtotal, tax, total, notes, deposit_credit, service_address, due_date, created_at, stripe_payment_link, contacts!invoices_contact_id_fkey(first_name, last_name, email, address_line1, address_line2, suburb, state, postcode), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
+    .select('id, invoice_number, org_id, status, line_items, subtotal, tax, total, notes, deposit_credit, service_address, due_date, created_at, stripe_payment_link, is_tac, tac_purchase_order, tac_snapshot, contacts!invoices_contact_id_fkey(first_name, last_name, email, address_line1, address_line2, suburb, state, postcode, tac_claim_number, date_of_birth, tac_date_of_accident), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
     .eq('id', id)
     .eq('org_id', profile.org_id)
     .single()
@@ -39,18 +41,29 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { data: org } = await supabase
     .from('organisations')
-    .select('name, phone, email, address, abn, bank_account_name, bank_bsb, bank_account_number, bank_payid, payment_instructions')
+    .select('name, phone, email, address, abn, bank_account_name, bank_bsb, bank_account_number, bank_name, bank_payid, payment_instructions, provider_name, provider_type, provider_medicare_stem')
     .eq('id', profile.org_id)
     .single()
   if (!org) return NextResponse.json({ error: 'Organisation not found' }, { status: 404 })
 
   const job = Array.isArray(invoice.jobs) ? invoice.jobs[0] : invoice.jobs
 
-  // InvoicePDF expects `notes_client`; map from the invoice's `notes` column.
-  const invoicePdfData = { ...invoice, notes_client: invoice.notes ?? null, service_date: jobServiceDate(job) }
-  const pdfBuffer = await renderToBuffer(
-    React.createElement(InvoicePDF, { invoice: invoicePdfData, org, contact }) as React.ReactElement<DocumentProps>,
-  )
+  // A TAC invoice is billed to the insurer, so it renders from the TAC
+  // template — addressed to the TAC, with the client shown as a separate
+  // identifying block rather than as the payer (SPEC §9).
+  const element = invoice.is_tac
+    ? React.createElement(TacInvoicePDF, {
+        invoice,
+        org,
+        client: resolveTacClient(invoice.tac_snapshot, contact),
+      })
+    : React.createElement(InvoicePDF, {
+        // InvoicePDF expects `notes_client`; map from the invoice's `notes` column.
+        invoice: { ...invoice, notes_client: invoice.notes ?? null, service_date: jobServiceDate(job) },
+        org,
+        contact,
+      })
+  const pdfBuffer = await renderToBuffer(element as React.ReactElement<DocumentProps>)
 
   return new NextResponse(new Uint8Array(pdfBuffer), {
     headers: {
