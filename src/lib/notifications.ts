@@ -6,7 +6,7 @@
 // device): office staff get the money/customer signals; field crew only get
 // work assigned to them. We never ping the person who performed the action.
 import { sendPushToOrg } from '@/lib/push'
-import { formatCurrency, formatCurrencyExact } from '@/lib/format'
+import { formatCurrencyExact } from '@/lib/format'
 
 // Office = who runs the business and chases money/leads/quotes.
 const OFFICE_ROLES = ['admin', 'manager']
@@ -31,7 +31,7 @@ export function notifyQuoteDecision(
   const verb = quote.accepted ? 'accepted ✅' : 'declined'
   return sendPushToOrg(orgId, {
     title: `Quote ${verb}: ${quote.customerName}`,
-    body: `${quote.quoteNumber} · ${formatCurrency(quote.total)}`,
+    body: `${quote.quoteNumber} · ${formatCurrencyExact(quote.total)}`,
     url: '/quotes',
     tag: `fieldcrm-quote-${quote.quoteNumber}`,
   }, { roles: OFFICE_ROLES })

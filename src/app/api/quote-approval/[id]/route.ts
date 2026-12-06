@@ -4,7 +4,7 @@ import { createServiceClient } from '@/lib/supabase/server'
 import { rateLimit, clientIp } from '@/lib/rate-limit'
 import { sendAsOrg, sendBrandedAsOrg } from '@/lib/org-mailer'
 import { captureError } from '@/lib/monitor'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrencyExact } from '@/lib/format'
 import { parseBody } from '@/lib/http'
 import { recordQuoteEvent } from '@/lib/quote-events'
 import { notifyQuoteDecision } from '@/lib/notifications'
@@ -124,7 +124,7 @@ async function notify(
   const q = quote as QuoteRow
   const contact = Array.isArray(q.contacts) ? q.contacts[0] : q.contacts
   const customerName = contact ? `${contact.first_name} ${contact.last_name}`.trim() : 'A customer'
-  const amount = formatCurrency(Number(q.total ?? 0))
+  const amount = formatCurrencyExact(Number(q.total ?? 0))
 
   const { data: org } = await admin
     .from('organisations').select('name, email, phone').eq('id', q.org_id).single()

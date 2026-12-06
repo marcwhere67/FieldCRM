@@ -8,7 +8,19 @@ const C = {
   border: 'rgba(44,62,80,0.09)', serif: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)",
 }
 
-export interface EmailDraft { to?: string; subject: string; message: string }
+export interface EmailDraft {
+  to?: string
+  subject: string
+  message: string
+  /** Insurer billing (SPEC §9) — set by the TAC send draft. */
+  isTac?: boolean
+  /** Who the recipient actually is, shown next to the address. */
+  recipientLabel?: string
+  /** Shown in red above the form when the address looks wrong or is unset. */
+  addressWarning?: string
+  /** TAC required-field problems that will block the send. */
+  blockingIssues?: string[]
+}
 
 interface PreviewResponse {
   html: string
@@ -139,10 +151,31 @@ export function SendEmailModal({
           <h2 style={{ fontFamily: C.serif, color: C.navy, fontSize: 20, fontWeight: 400 }}>Review &amp; send</h2>
         </div>
 
-        {draft.to && (
+        {draft.addressWarning && (
+          <div style={{ marginBottom: 12, padding: '10px 12px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', fontSize: 12.5, lineHeight: 1.5 }}>
+            <AlertTriangle style={{ width: 14, height: 14, display: 'inline', marginRight: 6, verticalAlign: -2 }} />
+            {draft.addressWarning}
+          </div>
+        )}
+
+        {draft.isTac && (draft.blockingIssues?.length ?? 0) > 0 && (
+          <div style={{ marginBottom: 12, padding: '10px 12px', backgroundColor: '#FEF2F2', border: '1px solid #FCA5A5', color: '#991B1B', fontSize: 12.5, lineHeight: 1.6 }}>
+            <strong>The TAC will reject this invoice as it stands:</strong>
+            <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
+              {draft.blockingIssues!.map((b, i) => <li key={i}>{b}</li>)}
+            </ul>
+          </div>
+        )}
+
+        {draft.to !== undefined && (
           <div style={{ marginBottom: 12 }}>
             <span style={label}>To</span>
-            <div style={{ ...inp, backgroundColor: '#F5F0EB', color: C.muted }}>{draft.to}</div>
+            <div style={{ ...inp, backgroundColor: draft.isTac ? '#F3F7F5' : '#F5F0EB', color: C.muted }}>
+              {draft.to || '— not set —'}
+            </div>
+            {draft.recipientLabel && (
+              <p style={{ color: C.muted, fontSize: 11, marginTop: 4 }}>{draft.recipientLabel}</p>
+            )}
           </div>
         )}
 

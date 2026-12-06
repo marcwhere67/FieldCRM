@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
 import { ChevronLeft, CheckCircle, XCircle, Download } from 'lucide-react'
-import { formatDate, formatCurrency } from '@/lib/format'
+import { formatDate, formatCurrencyExact } from '@/lib/format'
 
 interface LineItem { description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
 interface Quote {
@@ -107,24 +107,24 @@ export function PortalQuote({ quote, orgName }: Props) {
               <div key={i} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 8, padding: '10px 16px', borderBottom: i < quote.line_items.length - 1 ? `1px solid ${C.border}` : 'none', backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8' }}>
                 <div style={{ color: C.fg, fontSize: 13 }}>{item.description}</div>
                 <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{item.quantity}</div>
-                <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{formatCurrency(item.unit_price)}</div>
-                <div style={{ color: C.fg, fontSize: 13, textAlign: 'right', fontWeight: 500 }}>{formatCurrency(item.subtotal)}</div>
+                <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{formatCurrencyExact(item.unit_price)}</div>
+                <div style={{ color: C.fg, fontSize: 13, textAlign: 'right', fontWeight: 500 }}>{formatCurrencyExact(item.subtotal)}</div>
               </div>
             ))}
           </div>
           <div style={{ borderTop: `1px solid ${C.border}`, padding: '14px 16px' }} className="space-y-2">
             {/* GST only shown when actually charged — see invoice-pdf.tsx */}
-            {[['Subtotal', formatCurrency(quote.subtotal)], ...(quote.tax > 0 ? [['GST (10%)', formatCurrency(quote.tax)]] : [])].map(([l, v]) => (
+            {[['Subtotal', formatCurrencyExact(quote.subtotal)], ...(quote.tax > 0 ? [['GST (10%)', formatCurrencyExact(quote.tax)]] : [])].map(([l, v]) => (
               <div key={l} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: C.muted }}><span>{l}</span><span>{v}</span></div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 4 }}>
               <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total</span>
-              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrency(quote.total)}</span>
+              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrencyExact(quote.total)}</span>
             </div>
             {quote.deposit_amount && quote.deposit_amount > 0 && (
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10, fontSize: 13, color: '#b45309', fontWeight: 500 }}>
                 <span>Deposit required to book</span>
-                <span>{formatCurrency(quote.deposit_amount)}</span>
+                <span>{formatCurrencyExact(quote.deposit_amount)}</span>
               </div>
             )}
           </div>

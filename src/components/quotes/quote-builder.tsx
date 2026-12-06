@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { toast } from 'sonner'
-import { formatCurrency, melbourneDateOnly, formatDate } from '@/lib/format'
+import { formatCurrencyExact, melbourneDateOnly, formatDate } from '@/lib/format'
 import { computeTotals, lineSubtotal, depositAmount as calcDeposit, roundMoney } from '@/lib/money'
 import { melbourneToUtcISO } from '@/lib/recurring'
 import { Plus, Trash2, ChevronLeft, Send, Save, Pencil, DoorOpen, Sparkles, CalendarCheck, ChevronDown, StickyNote } from 'lucide-react'
@@ -452,7 +452,7 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
                         </div>
                         {item.description && <p style={{ color: C.muted, fontSize: 11 }} className="truncate">{item.description}</p>}
                       </div>
-                      <span style={{ color: C.navy, fontSize: 13, fontWeight: 500, flexShrink: 0, marginLeft: 12 }}>{formatCurrency(item.unit_price)} / {item.unit}</span>
+                      <span style={{ color: C.navy, fontSize: 13, fontWeight: 500, flexShrink: 0, marginLeft: 12 }}>{formatCurrencyExact(item.unit_price)} / {item.unit}</span>
                     </button>
                   ))}
                 </div>
@@ -476,7 +476,7 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
                         <input type="number" value={item.unit_price} onChange={e => updateLine(i, 'unit_price', parseFloat(e.target.value) || 0)} min="0"
                           style={{ ...inp, width: 72, padding: '3px 6px', fontSize: 12, textAlign: 'right' }} />
                       </div>
-                      <span style={{ marginLeft: 'auto', color: C.navy, fontSize: 12, fontWeight: 500 }}>{formatCurrency(item.subtotal)}</span>
+                      <span style={{ marginLeft: 'auto', color: C.navy, fontSize: 12, fontWeight: 500 }}>{formatCurrencyExact(item.subtotal)}</span>
                       <button type="button" onClick={() => { const show = `note-${i}`; setShowNote(prev => prev === show ? null : show) }}
                         title={item.internal_note ? 'Edit internal note' : 'Add internal note'}
                         style={{ flexShrink: 0, color: item.internal_note ? '#b45309' : C.muted, background: 'none', border: 'none', cursor: 'pointer', padding: 2, opacity: 0.7 }}
@@ -535,8 +535,8 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
 
             {lineItems.length > 0 && (
               <div style={{ borderTop: `1px solid ${C.border}`, paddingTop: 14 }} className="space-y-2">
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
-                {tax > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>GST (10%)</span><span>{formatCurrency(tax)}</span></div>}
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>Subtotal</span><span>{formatCurrencyExact(subtotal)}</span></div>
+                {tax > 0 && <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>GST (10%)</span><span>{formatCurrencyExact(tax)}</span></div>}
 
                 {/* Discount */}
                 {discountType === 'none' ? (
@@ -560,22 +560,22 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
                       <button type="button" onClick={() => { setDiscountType('none'); setDiscountValue(0) }} title="Remove discount"
                         style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer', fontSize: 15, lineHeight: 1 }}>×</button>
                     </div>
-                    <span style={{ color: '#b45309', fontSize: 12, fontWeight: 500 }}>−{formatCurrency(discountAmount)}</span>
+                    <span style={{ color: '#b45309', fontSize: 12, fontWeight: 500 }}>−{formatCurrencyExact(discountAmount)}</span>
                   </div>
                 )}
 
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 4 }}>
                   <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total</span>
-                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrency(netTotal)}</span>
+                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrencyExact(netTotal)}</span>
                 </div>
                 {depositType !== 'none' && depositAmount > 0 && (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 8, fontSize: 12, color: '#b45309', fontWeight: 500 }}>
                       <span>Deposit required{depositType === 'percentage' && <span style={{ color: C.muted, fontWeight: 400 }}> ({depositValue}%)</span>}</span>
-                      <span>{formatCurrency(depositAmount)}</span>
+                      <span>{formatCurrencyExact(depositAmount)}</span>
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: C.muted }}>
-                      <span>Balance on completion</span><span>{formatCurrency(netTotal - depositAmount)}</span>
+                      <span>Balance on completion</span><span>{formatCurrencyExact(netTotal - depositAmount)}</span>
                     </div>
                   </>
                 )}
@@ -674,7 +674,7 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
               <div>
                 <label style={labelSt}>{depositType === 'percentage' ? 'Percentage (%)' : 'Fixed amount ($)'}</label>
                 <input type="number" value={depositValue} onChange={e => setDepositValue(parseFloat(e.target.value) || 0)} min="0" max={depositType === 'percentage' ? 100 : undefined} style={inp} />
-                {depositAmount > 0 && <p style={{ color: C.sage, fontSize: 11, marginTop: 4 }}>Deposit due: {formatCurrency(depositAmount)}</p>}
+                {depositAmount > 0 && <p style={{ color: C.sage, fontSize: 11, marginTop: 4 }}>Deposit due: {formatCurrencyExact(depositAmount)}</p>}
               </div>
             )}
           </div>
@@ -705,21 +705,21 @@ export function QuoteBuilder({ contacts, services, products = [], org, orgId, mo
           <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 16 }} className="space-y-3">
             <p style={{ color: C.navy, fontSize: 12, fontWeight: 500 }}>Summary</p>
             <div className="space-y-2">
-              {[['Items', lineItems.length.toString()], ['Subtotal', formatCurrency(subtotal)], ['GST', formatCurrency(tax)]].map(([l, v]) => (
+              {[['Items', lineItems.length.toString()], ['Subtotal', formatCurrencyExact(subtotal)], ['GST', formatCurrencyExact(tax)]].map(([l, v]) => (
                 <div key={l} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>{l}</span><span>{v}</span></div>
               ))}
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 8, marginTop: 4 }}>
                 <span style={{ color: C.navy, fontSize: 13, fontWeight: 600 }}>Total</span>
-                <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 16 }}>{formatCurrency(total)}</span>
+                <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 16 }}>{formatCurrencyExact(total)}</span>
               </div>
               {depositType !== 'none' && depositAmount > 0 && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 8, fontSize: 12, color: '#b45309', fontWeight: 500 }}>
                     <span>Deposit{depositType === 'percentage' && ` (${depositValue}%)`}</span>
-                    <span>{formatCurrency(depositAmount)}</span>
+                    <span>{formatCurrencyExact(depositAmount)}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: C.muted }}>
-                    <span>Balance due</span><span>{formatCurrency(total - depositAmount)}</span>
+                    <span>Balance due</span><span>{formatCurrencyExact(total - depositAmount)}</span>
                   </div>
                 </>
               )}

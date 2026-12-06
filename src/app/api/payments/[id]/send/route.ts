@@ -8,7 +8,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getGmailAccessToken, sendEmailViaGmail } from '@/lib/gmail'
 import { resolveSenderSignatureHtml } from '@/lib/emails/signature'
 import { ReceiptPDF } from '@/lib/pdf/receipt-pdf'
-import { formatCurrency, melbourneDateOnly } from '@/lib/format'
+import { formatCurrencyExact, melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
 import { formatZodError, jsonError } from '@/lib/http'
 import {
@@ -110,16 +110,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const { message: errMessage } = formatZodError(parsedBody.error)
       return jsonError(errMessage, 400)
     }
-    const paidLine = formatCurrency(Number(payment.amount))
+    const paidLine = formatCurrencyExact(Number(payment.amount))
     const message = parsedBody.data.message?.trim() || defaultReceiptMessage({
       firstName: contact.first_name?.trim(), paidLine, invoiceNumber: invoice.invoice_number,
     })
     const subject = defaultReceiptSubject(org?.name ?? 'us', payment.receipt_number ?? '')
     const balanceHtml = balanceRemaining > 0
-      ? `<p style="margin:0 0 16px;">Remaining balance: <strong>${formatCurrency(balanceRemaining)}</strong>.</p>`
+      ? `<p style="margin:0 0 16px;">Remaining balance: <strong>${formatCurrencyExact(balanceRemaining)}</strong>.</p>`
       : '<p style="margin:0 0 16px;color:#76A58F;font-weight:700;">This invoice is now paid in full.</p>'
     const balanceText = balanceRemaining > 0
-      ? `Remaining balance: ${formatCurrency(balanceRemaining)}.`
+      ? `Remaining balance: ${formatCurrencyExact(balanceRemaining)}.`
       : 'This invoice is now paid in full.'
     const { html, text } = buildReceiptEmail({ message, shell, balanceHtml, balanceText })
 

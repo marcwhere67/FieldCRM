@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { FileText, Receipt, Briefcase, ChevronRight, LogOut, Phone, Mail } from 'lucide-react'
-import { formatDate, formatDateTime, formatCurrency } from '@/lib/format'
+import { formatDate, formatDateTime, formatCurrencyExact } from '@/lib/format'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 
@@ -80,7 +80,7 @@ export function PortalDashboard({ contact, orgName, orgPhone, orgEmail, quotes, 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           {[
             { icon: FileText, label: 'Quotes awaiting approval', value: String(pendingQuotes.length), accent: pendingQuotes.length > 0 ? C.sage : C.muted },
-            { icon: Receipt, label: 'Outstanding balance', value: outstandingInvoices.length > 0 ? formatCurrency(outstandingTotal) : '$0.00', accent: outstandingInvoices.length > 0 ? '#b45309' : C.muted },
+            { icon: Receipt, label: 'Outstanding balance', value: outstandingInvoices.length > 0 ? formatCurrencyExact(outstandingTotal) : '$0.00', accent: outstandingInvoices.length > 0 ? '#b45309' : C.muted },
             { icon: Briefcase, label: 'Active jobs', value: String(activeJobs.length), accent: C.navy },
           ].map(card => (
             <div key={card.label} style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, borderTop: `2px solid ${card.accent}`, padding: 16 }}>
@@ -109,7 +109,7 @@ export function PortalDashboard({ contact, orgName, orgPhone, orgEmail, quotes, 
                     <p style={{ color: C.muted, fontSize: 11 }}>Valid until {q.valid_until ? formatDate(q.valid_until) : '—'}</p>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 16 }}>{formatCurrency(q.total)}</span>
+                    <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 16 }}>{formatCurrencyExact(q.total)}</span>
                     <ChevronRight style={{ width: 14, height: 14, color: C.muted }} />
                   </div>
                 </Link>
@@ -134,7 +134,7 @@ export function PortalDashboard({ contact, orgName, orgPhone, orgEmail, quotes, 
                   <span style={{ fontSize: 10, padding: '2px 8px', backgroundColor: ss.bg, color: ss.color, letterSpacing: '0.06em' }}>{ss.label}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 15 }}>{formatCurrency(q.total)}</span>
+                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 15 }}>{formatCurrencyExact(q.total)}</span>
                   <ChevronRight style={{ width: 13, height: 13, color: C.muted }} />
                 </div>
               </Link>
@@ -158,7 +158,7 @@ export function PortalDashboard({ contact, orgName, orgPhone, orgEmail, quotes, 
                   <span style={{ fontSize: 10, padding: '2px 8px', backgroundColor: ss.bg, color: ss.color, letterSpacing: '0.06em' }}>{ss.label}</span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 15 }}>{formatCurrency(inv.total)}</span>
+                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 15 }}>{formatCurrencyExact(inv.total)}</span>
                   <ChevronRight style={{ width: 13, height: 13, color: C.muted }} />
                 </div>
               </Link>

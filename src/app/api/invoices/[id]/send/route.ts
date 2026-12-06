@@ -34,6 +34,48 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const { id } = await params
   const ctx = await loadInvoiceSendContext(req, id, false)
   if ('error' in ctx) return ctx.error
+
+  // A TAC invoice goes to the insurer, so the review screen must show the TAC
+  // address and a TAC-worded email — never the client's, which would read as
+  // though we were about to bill the injured person (SPEC §9).
+  if (ctx.invoice.is_tac) {
+    const client = contactName(ctx.contact)
+    const claim = ctx.contact?.tac_claim_number ?? null
+    const tacEmail = ctx.org?.tac_invoice_email?.trim() || null
+    const readiness = validateTacInvoice({
+      providerName: ctx.org?.provider_name ?? null,
+      providerType: ctx.org?.provider_type ?? null,
+      businessName: ctx.org?.name ?? null,
+      businessAbn: ctx.org?.abn ?? null,
+      businessAddress: ctx.org?.address ?? null,
+      bankAccountName: ctx.org?.bank_account_name ?? null,
+      bankBsb: ctx.org?.bank_bsb ?? null,
+      bankAccountNumber: ctx.org?.bank_account_number ?? null,
+      clientName: client || null,
+      clientAddress: formatContactAddress(ctx.contact),
+      clientClaimNumber: claim,
+      clientDateOfBirth: ctx.contact?.date_of_birth ?? null,
+      clientDateOfAccident: ctx.contact?.tac_date_of_accident ?? null,
+      lineItems: ctx.invoice.line_items,
+      issueDate: ctx.invoice.created_at ?? null,
+    })
+    return NextResponse.json({
+      to: tacEmail ?? '',
+      subject: `Invoice ${ctx.invoice.invoice_number ?? ''} — ${client}` + (claim ? ` (claim ${claim})` : ''),
+      message:
+        `Please find attached invoice ${ctx.invoice.invoice_number ?? ''} for services provided to ${client}` +
+        (claim ? `, TAC claim ${claim}` : '') + `.\n\n${ctx.org?.name ?? ''}`,
+      isTac: true,
+      recipientLabel: 'TAC (the insurer) — not the client',
+      blockingIssues: readiness.blockingIssues,
+      warnings: readiness.warnings,
+      ...(tacEmail && !isTacDomain(tacEmail)
+        ? { addressWarning: `${tacEmail} is not a tac.vic.gov.au address — check Settings before sending.` }
+        : {}),
+      ...(tacEmail ? {} : { addressWarning: 'No TAC invoicing email is set. Add it in Settings → Business.' }),
+    })
+  }
+
   return NextResponse.json({
     to: ctx.contactEmail,
     subject: defaultInvoiceSubject(ctx.shell.orgName, ctx.invoice.invoice_number),

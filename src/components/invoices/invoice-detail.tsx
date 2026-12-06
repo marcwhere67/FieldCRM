@@ -32,10 +32,16 @@ const STATUS_STYLE: Record<string, { bg: string; color: string; border: string }
   overdue: { bg: 'rgba(220,38,38,0.07)',   color: '#dc2626', border: 'rgba(220,38,38,0.18)' },
 }
 
-interface LineItem { description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
+interface LineItem {
+  description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number
+  // TAC-only (SPEC §9).
+  tac_code?: string; service_date?: string; duration_hours?: number; qty?: number
+}
 interface Contact {
   id: string; first_name: string; last_name: string; email: string | null; phone: string | null
   address_line1?: string | null; address_line2?: string | null; suburb?: string | null; state?: string | null; postcode?: string | null
+  // TAC-only (SPEC §9).
+  tac_claim_number?: string | null; date_of_birth?: string | null; tac_date_of_accident?: string | null
 }
 interface Invoice {
   id: string; invoice_number: string | null; invoice_type: string; status: string
@@ -50,7 +56,12 @@ interface Invoice {
   jobs: { id: string; title: string } | { id: string; title: string }[] | null
   quotes: { id: string; quote_number: string } | { id: string; quote_number: string }[] | null
 }
-interface Org { name: string; abn: string | null; email: string | null; phone: string | null; address: string | null; logo_url: string | null; default_payment_terms_days: number | null }
+interface Org {
+  name: string; abn: string | null; email: string | null; phone: string | null; address: string | null
+  logo_url: string | null; default_payment_terms_days: number | null
+  // TAC-only (SPEC §9).
+  provider_name?: string | null; provider_type?: string | null; provider_medicare_stem?: string | null
+}
 interface DepositInvoice { id: string; invoice_number: string; total: number; status: string; paid_at: string | null }
 interface Payment { id: string; receipt_number: string | null; amount: number; method: string; recorded_at: string | null; reference: string | null }
 interface Props { invoice: Invoice; org: Org | null; orgId: string; depositInvoice: DepositInvoice | null; payments?: Payment[] }
@@ -105,7 +116,9 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
   }
 
   function markSent(override?: { subject: string; message: string; cc?: string }) {
-    if (!contact?.email) { toast.error('Contact has no email address'); return }
+    // A TAC invoice goes to the insurer, so the client's email is irrelevant
+    // and often absent (SPEC §9).
+    if (!invoice.is_tac && !contact?.email) { toast.error('Contact has no email address'); return }
     startTransition(async () => {
       const res = await fetch(`/api/invoices/${invoice.id}/send`, {
         method: 'POST',
@@ -113,7 +126,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
       })
       const data = await res.json().catch(() => null)
       if (!res.ok) { toast.error(data?.error ?? 'Failed to send invoice'); return }
-      toast.success(`Invoice emailed to ${contact.email}`)
+      toast.success(`Invoice emailed to ${data?.sentTo ?? contact?.email ?? 'the recipient'}`)
       // Non-blocking compliance advisories (e.g. no-ABN withholding).
       if (Array.isArray(data?.warnings)) {
         for (const w of data.warnings as string[]) toast.warning(w, { duration: 8000 })
@@ -123,7 +136,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
   }
 
   async function openReview() {
-    if (!contact?.email) { toast.error('Contact has no email address'); return }
+    if (!invoice.is_tac && !contact?.email) { toast.error('Contact has no email address'); return }
     setLoadingDraft(true)
     try {
       const res = await fetch(`/api/invoices/${invoice.id}/send`)
@@ -252,9 +265,9 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
                   <Pencil className="w-3.5 h-3.5 mr-2" />Edit invoice
                 </DropdownMenuItem>
               )}
-              {invoice.status !== 'draft' && invoice.status !== 'void' && contact?.email && (
+              {invoice.status !== 'draft' && invoice.status !== 'void' && (invoice.is_tac || contact?.email) && (
                 <DropdownMenuItem style={{ color: '#4A5A65', fontSize: 12 }} className="cursor-pointer hover:bg-[#F5F0EB]" onClick={openReview}>
-                  <Send className="w-3.5 h-3.5 mr-2" />Resend email
+                  <Send className="w-3.5 h-3.5 mr-2" />{invoice.is_tac ? 'Resend to TAC' : 'Resend email'}
                 </DropdownMenuItem>
               )}
               {canVoid && (
@@ -322,7 +335,16 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
         <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }} className="grid grid-cols-1 sm:grid-cols-3 gap-6">
           <div>
             <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Bill to</p>
-            {contact ? (
+            {invoice.is_tac ? (
+              <>
+                <p style={{ color: C.navy, fontSize: 14, fontWeight: 500 }}>TAC</p>
+                <p style={{ color: '#4A5A65', fontSize: 12, marginTop: 2 }}>GPO Box 2751</p>
+                <p style={{ color: '#4A5A65', fontSize: 12 }}>Melbourne VIC 3001</p>
+                {invoice.tac_purchase_order && (
+                  <p style={{ color: '#4A5A65', fontSize: 12, marginTop: 6 }}>PO {invoice.tac_purchase_order}</p>
+                )}
+              </>
+            ) : contact ? (
               <>
                 <p style={{ color: C.navy, fontSize: 14, fontWeight: 500 }}>{contact.first_name} {contact.last_name}</p>
                 {(() => {
@@ -352,6 +374,36 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
           </div>
         </div>
 
+        {/* Client + provider details — TAC only (SPEC §9). The client is the
+            injured person: identified on the invoice, never the payer. */}
+        {invoice.is_tac && (
+          <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }} className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+            <div>
+              <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Client details</p>
+              <p style={{ color: C.navy, fontSize: 14, fontWeight: 500 }}>{contact ? `${contact.first_name} ${contact.last_name}` : '—'}</p>
+              <p style={{ color: '#4A5A65', fontSize: 12, marginTop: 4 }}>
+                Claim {contact?.tac_claim_number || <span style={{ color: '#b45309' }}>not set</span>}
+              </p>
+              <p style={{ color: '#4A5A65', fontSize: 12 }}>
+                DOB {contact?.date_of_birth ? formatDate(contact.date_of_birth) : <span style={{ color: '#b45309' }}>not set</span>}
+              </p>
+              {contact?.tac_date_of_accident && (
+                <p style={{ color: '#4A5A65', fontSize: 12 }}>Accident {formatDate(contact.tac_date_of_accident)}</p>
+              )}
+            </div>
+            <div>
+              <p style={{ color: C.muted, fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 8 }}>Provider details</p>
+              <p style={{ color: C.navy, fontSize: 14, fontWeight: 500 }}>{org?.provider_name || org?.name || '—'}</p>
+              <p style={{ color: '#4A5A65', fontSize: 12, marginTop: 4 }}>
+                {org?.provider_type || <span style={{ color: '#b45309' }}>Provider type not set — Settings</span>}
+              </p>
+              {org?.provider_medicare_stem && (
+                <p style={{ color: '#4A5A65', fontSize: 12 }}>Medicare stem {org.provider_medicare_stem}</p>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Line items */}
         <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 10, borderBottom: `1px solid ${C.border}`, color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
@@ -362,6 +414,13 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.45 }}>{item.description}</p>
                 <p style={{ color: C.muted, fontSize: 11, marginTop: 3 }}>{item.quantity} × {formatCurrencyExact(item.unit_price)}</p>
+                {invoice.is_tac && (
+                  <p style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
+                    {item.tac_code ? `Item ${item.tac_code}` : <span style={{ color: '#b45309' }}>No item no.</span>}
+                    {item.service_date ? ` · ${formatDate(item.service_date)}` : ''}
+                    {item.duration_hours ? ` · ${item.duration_hours} hr${item.duration_hours === 1 ? '' : 's'}` : ''}
+                  </p>
+                )}
               </div>
               <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 15, whiteSpace: 'nowrap' }}>{formatCurrencyExact(item.subtotal)}</p>
             </div>

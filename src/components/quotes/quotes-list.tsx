@@ -7,7 +7,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrencyExact, formatDate } from '@/lib/format'
 import { Plus, FileText, ChevronRight, Send, Pencil, Trash2 } from 'lucide-react'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
 
@@ -179,8 +179,8 @@ export function QuotesList({ quotes, filters, total }: Props) {
       {/* Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
-          { label: 'Pipeline value',    value: formatCurrency(totalValue),    accent: '#2C3E50', sub: 'total quoted' },
-          { label: 'Approved',          value: formatCurrency(approvedValue),  accent: '#76A58F', sub: 'won' },
+          { label: 'Pipeline value',    value: formatCurrencyExact(totalValue),    accent: '#2C3E50', sub: 'total quoted' },
+          { label: 'Approved',          value: formatCurrencyExact(approvedValue),  accent: '#76A58F', sub: 'won' },
           { label: 'Awaiting response', value: String(pendingCount),           accent: '#b45309', sub: pendingCount === 1 ? 'quote pending' : 'quotes pending' },
           { label: 'Win rate',          value: `${winRate}%`,                  accent: winRate > 50 ? '#76A58F' : '#74808B', sub: 'conversion' },
         ].map(s => (
@@ -370,10 +370,10 @@ export function QuotesList({ quotes, filters, total }: Props) {
               {/* Amount */}
               <div className="text-right shrink-0">
                 <p style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: '20px', lineHeight: 1 }}>
-                  {formatCurrency(quote.total)}
+                  {formatCurrencyExact(quote.total)}
                 </p>
                 {quote.tax > 0 && (
-                  <p style={{ color: '#74808B', fontSize: '10px', marginTop: 2 }}>incl. {formatCurrency(quote.tax)} GST</p>
+                  <p style={{ color: '#74808B', fontSize: '10px', marginTop: 2 }}>incl. {formatCurrencyExact(quote.tax)} GST</p>
                 )}
               </div>
 

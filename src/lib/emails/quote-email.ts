@@ -1,4 +1,4 @@
-import { formatCurrency } from '@/lib/format'
+import { formatCurrencyExact } from '@/lib/format'
 import { esc, paragraphsHtml, shellHtml, signoffText, ctaButton, amountPanel, type EmailShell } from '@/lib/emails/shell'
 
 // Single source of truth for quote emails, shared by the send routes (default
@@ -21,7 +21,7 @@ export function defaultQuoteMessage(firstName: string | undefined, orgName: stri
 
 export function buildQuoteEmail(opts: { message: string; shell: EmailShell; total: number; approvalUrl: string }): { html: string; text: string } {
   const { message, shell, total, approvalUrl } = opts
-  const totalFmt = formatCurrency(total)
+  const totalFmt = formatCurrencyExact(total)
   const cta = `${amountPanel('Quote Total', totalFmt)}
     ${ctaButton(approvalUrl, 'View & Approve Quote')}
     <p style="margin:0 0 16px;font-size:12px;color:#74808B;">Before accepting, please take a moment to review the quote details and our Terms &amp; Conditions on the approval page above.</p>`
@@ -51,12 +51,12 @@ export function buildBatchEmail(opts: {
   const quotesWord = quotes.length === 2 ? 'both quotes' : 'the quotes'
   const rowsHtml = quotes.map((q, i) => `<tr>
         <td style="padding:12px 4px;background-color:${i % 2 === 0 ? '#ffffff' : '#F5F0EB'};border-bottom:1px solid rgba(44,62,80,0.10);font-family:Arial,Helvetica,sans-serif;font-size:13px;color:#1C2A35;">${esc(q.quote_number)}</td>
-        <td style="padding:12px 4px;background-color:${i % 2 === 0 ? '#ffffff' : '#F5F0EB'};border-bottom:1px solid rgba(44,62,80,0.10);text-align:right;font-family:Georgia,'Times New Roman',serif;font-size:16px;color:#2C3E50;">${formatCurrency(Number(q.total))}</td>
+        <td style="padding:12px 4px;background-color:${i % 2 === 0 ? '#ffffff' : '#F5F0EB'};border-bottom:1px solid rgba(44,62,80,0.10);text-align:right;font-family:Georgia,'Times New Roman',serif;font-size:16px;color:#2C3E50;">${formatCurrencyExact(Number(q.total))}</td>
         <td style="padding:12px 4px;background-color:${i % 2 === 0 ? '#ffffff' : '#F5F0EB'};border-bottom:1px solid rgba(44,62,80,0.10);text-align:right;">
           <a href="${siteUrl}/quote-approval/${q.id}" style="color:#76A58F;font-family:Arial,Helvetica,sans-serif;font-size:11px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;text-decoration:none;">View &amp; Approve →</a>
         </td>
       </tr>`).join('\n      ')
-  const rowsText = quotes.map(q => `${q.quote_number} — ${formatCurrency(Number(q.total))} — View & Approve: ${siteUrl}/quote-approval/${q.id}`).join('\n')
+  const rowsText = quotes.map(q => `${q.quote_number} — ${formatCurrencyExact(Number(q.total))} — View & Approve: ${siteUrl}/quote-approval/${q.id}`).join('\n')
 
   const summaryLine = `<p style="margin:0 0 16px;">Here's a summary of ${quotesWord} — the initial deep clean and your ongoing regular service:</p>`
   const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:8px 0 20px;border:1px solid rgba(44,62,80,0.10);">

@@ -11,7 +11,7 @@ import {
 import { getGmailAccessToken, sendEmailViaGmail } from '@/lib/gmail'
 import { resolveSenderSignatureHtml } from '@/lib/emails/signature'
 import { ReceiptPDF } from '@/lib/pdf/receipt-pdf'
-import { formatCurrency, melbourneDateOnly } from '@/lib/format'
+import { formatCurrencyExact, melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
 import {
   buildReceiptEmail, defaultReceiptMessage, defaultReceiptSubject, type EmailShell,
@@ -193,7 +193,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       if (!orgEmail) throw new Error('Organisation email not configured')
 
       const subject = defaultReceiptSubject(org?.name ?? 'us', payment.receipt_number)
-      const paidLine = formatCurrency(Number(payment.amount))
+      const paidLine = formatCurrencyExact(Number(payment.amount))
       const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin
       const shell: EmailShell = {
         orgName: org?.name ?? 'us', orgEmail, orgPhone: org?.phone ?? null,
@@ -203,10 +203,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         firstName: contact.first_name?.trim(), paidLine, invoiceNumber: invoice.invoice_number,
       })
       const balanceHtml = balanceRemaining > 0
-        ? `<p>Remaining balance: <strong>${formatCurrency(balanceRemaining)}</strong>.</p>`
+        ? `<p>Remaining balance: <strong>${formatCurrencyExact(balanceRemaining)}</strong>.</p>`
         : '<p>This invoice is now paid in full.</p>'
       const balanceText = balanceRemaining > 0
-        ? `Remaining balance: ${formatCurrency(balanceRemaining)}.`
+        ? `Remaining balance: ${formatCurrencyExact(balanceRemaining)}.`
         : 'This invoice is now paid in full.'
       shell.signatureHtml = await resolveSenderSignatureHtml(supabase, profile.id, profile.org_id, accessToken, {
         name: org?.name ?? null, phone: org?.phone ?? null, email: orgEmail, logoUrl: shell.logoUrl,

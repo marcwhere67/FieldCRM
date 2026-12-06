@@ -33,7 +33,12 @@ export async function loadInvoiceSendContext(req: Request, id: string, finalizeN
 
   const contact = Array.isArray(invoice.contacts) ? invoice.contacts[0] : invoice.contacts
   const contactEmail = contact?.email
-  if (!contactEmail) return { error: NextResponse.json({ error: 'Contact has no email address' }, { status: 400 }) }
+  // A TAC invoice is emailed to the insurer, so the client's own email is
+  // irrelevant — and an injured client often has none on file (SPEC §9).
+  // Requiring one here would block TAC invoices for no reason.
+  if (!contactEmail && !invoice.is_tac) {
+    return { error: NextResponse.json({ error: 'Contact has no email address' }, { status: 400 }) }
+  }
 
   const { data: org } = await supabase
     .from('organisations')

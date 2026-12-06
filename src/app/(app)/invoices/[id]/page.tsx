@@ -15,7 +15,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
     .from('invoices')
     .select(`
       *,
-      contacts!invoices_contact_id_fkey(id, first_name, last_name, email, phone, address_line1, address_line2, suburb, state, postcode),
+      contacts!invoices_contact_id_fkey(id, first_name, last_name, email, phone, address_line1, address_line2, suburb, state, postcode, tac_claim_number, date_of_birth, tac_date_of_accident),
       jobs!invoices_job_id_fkey(id, title),
       quotes!invoices_quote_id_fkey(id, quote_number)
     `)
@@ -27,7 +27,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
 
   const { data: org } = await supabase
     .from('organisations')
-    .select('name, abn, email, phone, address, logo_url, default_payment_terms_days')
+    .select('name, abn, email, phone, address, logo_url, default_payment_terms_days, provider_name, provider_type, provider_medicare_stem')
     .eq('id', profile!.org_id)
     .single()
 

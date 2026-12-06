@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrencyExact, formatDate } from '@/lib/format'
 import { CheckCircle, XCircle, Clock, AlertCircle, ChevronDown } from 'lucide-react'
 import { QUOTE_TERMS, getScope, ADD_ONS } from '@/lib/scope-of-work'
 import { resolveServiceAddress, type ServiceAddress } from '@/lib/address'
@@ -169,10 +169,10 @@ export function QuoteApproval({ quote, org }: Props) {
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ color: C.fg, fontSize: 13, lineHeight: 1.45 }}>{item.description}</p>
                   <p style={{ color: C.muted, fontSize: 11, marginTop: 3 }}>
-                    {item.quantity} × {formatCurrency(item.unit_price)}
+                    {item.quantity} × {formatCurrencyExact(item.unit_price)}
                   </p>
                 </div>
-                <p style={{ color: C.navy, fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap' }}>{formatCurrency(item.subtotal)}</p>
+                <p style={{ color: C.navy, fontSize: 13, fontWeight: 500, whiteSpace: 'nowrap' }}>{formatCurrencyExact(item.subtotal)}</p>
               </div>
             ))}
           </div>
@@ -180,21 +180,21 @@ export function QuoteApproval({ quote, org }: Props) {
           <div style={{ padding: '16px 24px', borderBottom: `1px solid ${C.border}` }}>
             <div style={{ marginLeft: 'auto', width: '100%', maxWidth: 224 }} className="space-y-2">
               {/* GST only shown when actually charged — see invoice-pdf.tsx */}
-              {[['Subtotal', formatCurrency(quote.subtotal)], ...(quote.tax > 0 ? [['GST (10%)', formatCurrency(quote.tax)]] : [])].map(([l, v]) => (
+              {[['Subtotal', formatCurrencyExact(quote.subtotal)], ...(quote.tax > 0 ? [['GST (10%)', formatCurrencyExact(quote.tax)]] : [])].map(([l, v]) => (
                 <div key={l} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>{l}</span><span>{v}</span></div>
               ))}
               <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10 }}>
                 <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total</span>
-                <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrency(quote.total)}</span>
+                <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrencyExact(quote.total)}</span>
               </div>
               {quote.deposit_type !== 'none' && (quote.deposit_amount ?? 0) > 0 && (
                 <>
                   <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10, fontSize: 12, color: '#b45309', fontWeight: 500 }}>
                     <span>Deposit required{quote.deposit_type === 'percentage' && <span style={{ color: C.muted, fontWeight: 400 }}> ({quote.deposit_value}%)</span>}</span>
-                    <span>{formatCurrency(quote.deposit_amount ?? 0)}</span>
+                    <span>{formatCurrencyExact(quote.deposit_amount ?? 0)}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: C.muted }}>
-                    <span>Balance on completion</span><span>{formatCurrency(quote.total - (quote.deposit_amount ?? 0))}</span>
+                    <span>Balance on completion</span><span>{formatCurrencyExact(quote.total - (quote.deposit_amount ?? 0))}</span>
                   </div>
                 </>
               )}
