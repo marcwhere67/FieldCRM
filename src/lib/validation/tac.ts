@@ -102,12 +102,15 @@ export const tacItemUpdateSchema = tacItemSchema.partial()
 // Client claim details (stored on the contact)
 // ---------------------------------------------------------------------------
 
+/** The raw TAC client fields, so other schemas (contacts) can spread them in. */
+export const tacClientFields = {
+  tac_claim_number: zShortText(50).nullish(),
+  date_of_birth: zPastDateNullable('Date of birth'),
+  tac_date_of_accident: zPastDateNullable('Date of accident'),
+}
+
 export const tacClientDetailsSchema = z
-  .object({
-    tac_claim_number: zShortText(50).nullish(),
-    date_of_birth: zPastDateNullable('Date of birth'),
-    tac_date_of_accident: zPastDateNullable('Date of accident'),
-  })
+  .object(tacClientFields)
   .refine(
     (v) =>
       !v.date_of_birth || !v.tac_date_of_accident || v.tac_date_of_accident >= v.date_of_birth,

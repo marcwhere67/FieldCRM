@@ -91,3 +91,32 @@ describe('contactUpdateSchema', () => {
     expect(parsed).not.toHaveProperty('lifetime_value')
   })
 })
+
+describe('contactUpdateSchema — TAC claim fields (SPEC §9)', () => {
+  const base = { first_name: 'Jane', last_name: 'Client', status: 'active' as const }
+
+  it('accepts a claim number, DOB and date of accident', () => {
+    const r = contactUpdateSchema.parse({
+      ...base,
+      tac_claim_number: '2024-123456',
+      date_of_birth: '1980-05-01',
+      tac_date_of_accident: '2024-03-02',
+    })
+    expect(r.tac_claim_number).toBe('2024-123456')
+    expect(r.date_of_birth).toBe('1980-05-01')
+  })
+
+  it('stores blanks as null rather than empty strings', () => {
+    const r = contactUpdateSchema.parse({ ...base, tac_claim_number: '', date_of_birth: '' })
+    expect(r.date_of_birth).toBeNull()
+  })
+
+  it('still parses an ordinary non-TAC contact with none of them', () => {
+    expect(contactUpdateSchema.safeParse(base).success).toBe(true)
+  })
+
+  it('rejects a future date of birth', () => {
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+    expect(contactUpdateSchema.safeParse({ ...base, date_of_birth: tomorrow }).success).toBe(false)
+  })
+})

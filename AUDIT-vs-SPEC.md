@@ -157,6 +157,11 @@ validator, RLS coverage). No UI, no PDF template, no reminder exclusion in code 
     **Phase 2c (2026-12-06):** "Bill to TAC" + PO + per-line TAC fields added to the
     NEW invoice modal and `POST /api/invoices` too — previously TAC could only be set by
     creating an invoice and then editing it.
+    **Phase 2d (2026-12-06):** contact edit form gained a "TAC claim" section
+    (claim number, date of birth, date of accident) and `contactUpdateSchema` now
+    accepts them — the columns and the validator existed since Phase 1 but nothing
+    wrote to them, so the invoice always showed "not set". Review-and-send is now a
+    permanent top-level button rather than draft-only.
     **Open:** the `tac_items` library has a table, RLS and validation but no
     CRUD UI and no picker on the invoice line, so item codes are typed by hand.
     `overdue-reminders.ts` still has no test file. Interacts with P3-12 (cents): `tac_items.rate` is `numeric(12,2)` dollars

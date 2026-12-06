@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { zRequiredText, zNullableText, zEmail, zOptionalUuid, AU_STATES } from './common'
 import { zAuPhoneOptional } from './phone'
+import { tacClientFields } from './tac'
 
 /**
  * Nullable email: missing / null / "" all mean "not set"; a present value must
@@ -64,6 +65,9 @@ export const contactUpdateSchema = z.object({
   assigned_to: zOptionalUuid,
   pipeline_stage_id: zOptionalUuid,
   notes: zNullableText(5000),
+  // Insurer billing — TAC (SPEC §9). Entered once per client here rather than
+  // retyped on every invoice; the invoice freezes a copy when it is sent.
+  ...tacClientFields,
 })
 
 export type ContactUpdate = z.infer<typeof contactUpdateSchema>

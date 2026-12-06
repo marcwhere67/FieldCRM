@@ -65,6 +65,10 @@ interface Props {
     // clean is logged. Prefills the Log Clean modal.
     turnover_rate: number | null
     turnover_description: string | null
+    // Insurer billing — TAC (SPEC §9); prefills the edit modal.
+    tac_claim_number: string | null
+    date_of_birth: string | null
+    tac_date_of_accident: string | null
   }
   pipelineStages: { id: string; name: string; color: string }[]
   teamMembers: { id: string; full_name: string }[]

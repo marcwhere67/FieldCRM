@@ -37,6 +37,10 @@ export interface EditableContact {
   assigned_to: string | null
   pipeline_stage_id: string | null
   notes: string | null
+  // Insurer billing — TAC (SPEC §9).
+  tac_claim_number?: string | null
+  date_of_birth?: string | null
+  tac_date_of_accident?: string | null
 }
 
 // Edit form for an existing contact. Mirrors the field set of
@@ -67,6 +71,9 @@ export function EditContactModal({
     assigned_to: contact.assigned_to ?? '',
     pipeline_stage_id: contact.pipeline_stage_id ?? '',
     notes: contact.notes ?? '',
+    tac_claim_number: contact.tac_claim_number ?? '',
+    date_of_birth: contact.date_of_birth ?? '',
+    tac_date_of_accident: contact.tac_date_of_accident ?? '',
   })
 
   function set(field: keyof typeof form, value: string) {
@@ -130,6 +137,26 @@ export function EditContactModal({
                   </select>
                 </div>
                 <div><span style={labelSt}>Postcode</span><input value={form.postcode} onChange={e => set('postcode', e.target.value)} placeholder="3000" style={inp} /></div>
+              </div>
+            </Section>
+
+            {/* Only needed for clients whose work is billed to the TAC
+                (SPEC §9). Blank for everyone else, and blank fields are
+                stored as null rather than empty strings. */}
+            <Section title="TAC claim (only if billed to TAC)">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div>
+                  <span style={labelSt}>TAC claim number</span>
+                  <input value={form.tac_claim_number} onChange={e => set('tac_claim_number', e.target.value)} placeholder="2024-123456" style={inp} />
+                </div>
+                <div>
+                  <span style={labelSt}>Date of birth</span>
+                  <input type="date" value={form.date_of_birth} onChange={e => set('date_of_birth', e.target.value)} style={inp} />
+                </div>
+                <div>
+                  <span style={labelSt}>Date of accident</span>
+                  <input type="date" value={form.tac_date_of_accident} onChange={e => set('tac_date_of_accident', e.target.value)} style={inp} />
+                </div>
               </div>
             </Section>
 
