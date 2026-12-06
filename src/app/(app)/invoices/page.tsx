@@ -21,8 +21,8 @@ export default async function InvoicesPage({
     .from('invoices')
     .select(`
       id, invoice_number, invoice_type, status, subtotal, tax, total,
-      deposit_credit, due_date, paid_at, sent_at, created_at,
-      contacts!invoices_contact_id_fkey(id, first_name, last_name, email)
+      deposit_credit, due_date, paid_at, sent_at, created_at, service_address, is_tac,
+      contacts!invoices_contact_id_fkey(id, first_name, last_name, email, address_line1, address_line2, suburb, state, postcode)
     `, { count: 'exact' })
     .eq('org_id', profile!.org_id)
     .order('created_at', { ascending: false })

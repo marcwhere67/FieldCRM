@@ -34,3 +34,21 @@ describe('defaultReceiptSubject', () => {
     expect(defaultReceiptSubject('Salt Air Cleaning', 'RCT-0004')).toBe('Receipt RCT-0004 from Salt Air Cleaning')
   })
 })
+
+describe('document subjects name the site when it is not the client\'s own address', () => {
+  it('appends the site to an invoice subject', () => {
+    expect(defaultInvoiceSubject('Salt Air Cleaning', 'INV-0130', '14 Rehab Court, Inverloch'))
+      .toBe('Your invoice from Salt Air Cleaning (INV-0130) — 14 Rehab Court, Inverloch')
+  })
+
+  it('appends the site to a quote subject', () => {
+    expect(defaultQuoteSubject('Salt Air Cleaning', 'Lot 12, Cowes'))
+      .toBe('Your quote from Salt Air Cleaning — Lot 12, Cowes')
+  })
+
+  it('is unchanged when there is no separate site', () => {
+    expect(defaultQuoteSubject('Salt Air Cleaning', null)).toBe('Your quote from Salt Air Cleaning')
+    expect(defaultInvoiceSubject('Salt Air Cleaning', 'INV-0130', '  '))
+      .toBe('Your invoice from Salt Air Cleaning (INV-0130)')
+  })
+})

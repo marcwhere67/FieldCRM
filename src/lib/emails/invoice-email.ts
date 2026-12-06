@@ -9,9 +9,15 @@ export type { EmailShell }
 
 // ---------------- Invoice ----------------
 
-export function defaultInvoiceSubject(orgName: string, invoiceNumber: string | null): string {
+/**
+ * `site` names the job when the work wasn't at the client's own address — with
+ * a builder every invoice otherwise reads identically, and they can't match it
+ * to a job without opening the PDF.
+ */
+export function defaultInvoiceSubject(orgName: string, invoiceNumber: string | null, site?: string | null): string {
   const suffix = invoiceNumber ? ` (${invoiceNumber})` : ''
-  return `Your invoice from ${orgName}${suffix}`
+  const where = site?.trim() ? ` — ${site.trim()}` : ''
+  return `Your invoice from ${orgName}${suffix}${where}`
 }
 
 export function defaultInvoiceMessage(firstName: string | undefined, orgName: string): string {

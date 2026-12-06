@@ -120,13 +120,13 @@ export function AddressPicker({
   const summary = (() => {
     if (mode === 'default') {
       return contactAddr?.address_line1
-        ? { title: "Client's default address", sub: shortLine(contactAddr) }
-        : { title: "Client's default address", sub: 'No address on file' }
+        ? { title: "Client's own address", sub: shortLine(contactAddr) }
+        : { title: "Client's own address", sub: 'No address on file' }
     }
     if (mode === 'property' && matchedProperty) {
       return { title: matchedProperty.label || 'Saved address', sub: shortLine(matchedProperty) }
     }
-    return { title: 'Different address (one-off)', sub: sa?.line1 ? shortLine(sa) : 'Enter address below' }
+    return { title: 'Another site', sub: sa?.line1 ? shortLine(sa) : 'Enter the site address below' }
   })()
 
   return (
@@ -150,7 +150,7 @@ export function AddressPicker({
         }}>
           <button type="button" onClick={selectDefault}
             style={{ width: '100%', display: 'block', padding: '9px 14px', background: mode === 'default' ? C.cream : 'transparent', border: 'none', borderBottom: `1px solid ${C.border}`, cursor: 'pointer', textAlign: 'left' }}>
-            <span style={{ display: 'block', color: C.navy, fontSize: 13 }}>Client&apos;s default address</span>
+            <span style={{ display: 'block', color: C.navy, fontSize: 13 }}>Client&apos;s own address</span>
             {contactAddr?.address_line1
               ? <span style={{ display: 'block', color: C.muted, fontSize: 11 }} className="truncate">{shortLine(contactAddr)}</span>
               : <span style={{ display: 'block', color: C.muted, fontSize: 11 }}>No address on file</span>}
@@ -164,7 +164,7 @@ export function AddressPicker({
           ))}
           <button type="button" onClick={selectOneoff}
             style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 6, padding: '9px 14px', background: mode === 'oneoff' ? C.cream : 'transparent', border: 'none', cursor: 'pointer', textAlign: 'left', color: C.sage, fontSize: 13 }}>
-            <Plus style={{ width: 13, height: 13 }} />Enter a different address
+            <Plus style={{ width: 13, height: 13 }} />Another site — enter an address
           </button>
         </div>
       )}
@@ -203,6 +203,9 @@ export function AddressPicker({
             <input type="checkbox" checked={value.save_new} onChange={e => onChange({ ...value, save_new: e.target.checked })} />
             Save to this client&apos;s addresses for next time
           </label>
+          <p style={{ color: C.muted, fontSize: 11, lineHeight: 1.5 }}>
+            This applies to this document only — the client&apos;s own address is left alone.
+          </p>
         </div>
       )}
     </div>

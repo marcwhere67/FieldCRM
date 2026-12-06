@@ -8,6 +8,8 @@ import { parseBody, jsonError, friendlyDbError } from '@/lib/http'
 import { zShortText, zLongText } from '@/lib/validation/common'
 import { validateTaxInvoice } from '@/lib/validation/tax-invoice'
 import { validateTacInvoice, isTacDomain } from '@/lib/validation/tac'
+import { ccFor } from '@/lib/recipients'
+import { documentSiteLine } from '@/lib/address'
 import { TacInvoicePDF } from '@/lib/pdf/tac-invoice-pdf'
 import { resolveTacClient, buildTacSnapshot, contactName, formatContactAddress } from '@/lib/tac'
 import { getGmailAccessToken, sendEmailViaGmail } from '@/lib/gmail'
@@ -78,8 +80,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   return NextResponse.json({
     to: ctx.contactEmail,
-    subject: defaultInvoiceSubject(ctx.shell.orgName, ctx.invoice.invoice_number),
+    subject: defaultInvoiceSubject(ctx.shell.orgName, ctx.invoice.invoice_number, documentSiteLine(ctx.invoice.service_address)),
     message: defaultInvoiceMessage(ctx.firstName, ctx.shell.orgName),
+    // Say so when invoices go somewhere other than the contact's main address
+    // (e.g. a builder's accounts payable), so it is never a surprise.
+    ...(ctx.recipientIsOverride ? { recipientLabel: "This client's invoice address, not their main email" } : {}),
+    ...(ctx.standingCc ? { standingCc: ctx.standingCc } : {}),
   })
 }
 
@@ -87,7 +93,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params
   const ctx = await loadInvoiceSendContext(req, id, true)
   if ('error' in ctx) return ctx.error
-  const { supabase, profile, invoice, org, contact, orgEmail, contactEmail, shell, balanceDue, dueText, bankHtml, bankText, firstName } = ctx
+  const { supabase, profile, invoice, org, contact, orgEmail, contactEmail, shell, balanceDue, dueText, bankHtml, bankText, firstName, standingCc } = ctx
 
   const parsed = await parseBody(req, sendSchema)
   if (!parsed.ok) return parsed.response
@@ -178,7 +184,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       await sendEmailViaGmail(
         accessToken, fromHeader, tacEmail, tacSubject, tacHtml, tacText,
         [{ filename: `${invoice.invoice_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' }],
-        parsed.data.cc,
+        ccFor(contact, parsed.data.cc),
       )
 
       const nextStatus = invoice.status === 'draft' ? 'sent' : invoice.status
@@ -205,7 +211,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       )
     }
   }
-  const subject = parsed.data.subject || defaultInvoiceSubject(shell.orgName, invoice.invoice_number)
+  const subject = parsed.data.subject || defaultInvoiceSubject(shell.orgName, invoice.invoice_number, documentSiteLine(invoice.service_address))
   const message = parsed.data.message || defaultInvoiceMessage(firstName, shell.orgName)
 
   // Block a non-compliant tax invoice before it goes out (SPEC.md §3, P1-5).
@@ -251,9 +257,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     })
     const { html, text } = buildInvoiceEmail({ message, shell, balanceDue, dueText, bankHtml, bankText })
     const fromHeader = shell.orgName ? `"${shell.orgName.replace(/"/g, '')}" <${orgEmail}>` : orgEmail
+    if (!contactEmail) return jsonError('Contact has no email address', 400)
     await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, [
       { filename: `${invoice.invoice_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' },
-    ], parsed.data.cc)
+    ], ccFor(contact, parsed.data.cc) ?? standingCc)
     sent = true
   } catch (err) {
     await captureError(err, {

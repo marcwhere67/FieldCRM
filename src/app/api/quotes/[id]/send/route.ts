@@ -11,6 +11,8 @@ import { loadQuoteSendContext } from '@/lib/emails/quote-send-context'
 import {
   buildQuoteEmail, defaultQuoteMessage, defaultQuoteSubject,
 } from '@/lib/emails/quote-email'
+import { ccFor } from '@/lib/recipients'
+import { documentSiteLine } from '@/lib/address'
 
 const SOURCE = 'api/quotes/[id]/send'
 
@@ -29,7 +31,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if ('error' in ctx) return ctx.error
   return NextResponse.json({
     to: ctx.contactEmail,
-    subject: defaultQuoteSubject(ctx.shell.orgName),
+    subject: defaultQuoteSubject(ctx.shell.orgName, documentSiteLine(ctx.quote.service_address)),
+    ...(ctx.recipientIsOverride ? { recipientLabel: "This client's quote address, not their main email" } : {}),
+    ...(ctx.standingCc ? { standingCc: ctx.standingCc } : {}),
     message: defaultQuoteMessage(ctx.firstName, ctx.shell.orgName),
   })
 }
@@ -42,7 +46,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const parsed = await parseBody(req, sendSchema)
   if (!parsed.ok) return parsed.response
-  const subject = parsed.data.subject || defaultQuoteSubject(shell.orgName)
+  const subject = parsed.data.subject || defaultQuoteSubject(shell.orgName, documentSiteLine(ctx.quote.service_address))
   const message = parsed.data.message || defaultQuoteMessage(firstName, shell.orgName)
 
   let sent = false
@@ -60,7 +64,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // current line items/total, so there's no static snapshot to go stale if
     // it's edited after this send. The PDF stays available any time via
     // Share/Download on the quote page (/api/quotes/[id]/pdf), rendered live.
-    await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, [], parsed.data.cc)
+    await sendEmailViaGmail(accessToken, fromHeader, contactEmail, subject, html, text, [], ccFor(ctx.contact, parsed.data.cc))
     sent = true
   } catch (err) {
     await captureError(err, {

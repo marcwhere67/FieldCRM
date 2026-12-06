@@ -11,8 +11,10 @@ export type { EmailShell }
 
 // ---------------- Single quote ----------------
 
-export function defaultQuoteSubject(orgName: string): string {
-  return `Your quote from ${orgName}`
+/** `site` names the job when the work isn't at the client's own address. */
+export function defaultQuoteSubject(orgName: string, site?: string | null): string {
+  const where = site?.trim() ? ` — ${site.trim()}` : ''
+  return `Your quote from ${orgName}${where}`
 }
 
 export function defaultQuoteMessage(firstName: string | undefined, orgName: string): string {

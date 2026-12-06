@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
 import { formatDate } from '@/lib/format'
+import { recipientFor, ccFor, usesOverride } from '@/lib/recipients'
 import type { EmailShell } from '@/lib/emails/invoice-email'
 
 // Shared loader for the invoice-send POST, its draft GET, and the preview
@@ -19,7 +20,7 @@ export async function loadInvoiceSendContext(req: Request, id: string, finalizeN
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('id, invoice_number, org_id, contact_id, status, line_items, subtotal, tax, total, notes, deposit_credit, service_address, due_date, created_at, stripe_payment_link, is_tac, tac_purchase_order, tac_snapshot, contacts!invoices_contact_id_fkey(first_name, last_name, email, address_line1, address_line2, suburb, state, postcode, tac_claim_number, date_of_birth, tac_date_of_accident), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
+    .select('id, invoice_number, org_id, contact_id, status, line_items, subtotal, tax, total, notes, deposit_credit, service_address, due_date, created_at, stripe_payment_link, is_tac, tac_purchase_order, tac_snapshot, contacts!invoices_contact_id_fkey(first_name, last_name, email, address_line1, address_line2, suburb, state, postcode, tac_claim_number, date_of_birth, tac_date_of_accident, quote_email, invoice_email, cc_email), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
     .eq('id', id).eq('org_id', profile.org_id).single()
   if (!invoice) return { error: NextResponse.json({ error: 'Invoice not found' }, { status: 404 }) }
 
@@ -32,7 +33,9 @@ export async function loadInvoiceSendContext(req: Request, id: string, finalizeN
   }
 
   const contact = Array.isArray(invoice.contacts) ? invoice.contacts[0] : invoice.contacts
-  const contactEmail = contact?.email
+  // Invoices may go to a different address than quotes — e.g. a builder's
+  // accounts payable rather than the site manager. Falls back to contact.email.
+  const contactEmail = recipientFor(contact, 'invoice')
   // A TAC invoice is emailed to the insurer, so the client's own email is
   // irrelevant — and an injured client often has none on file (SPEC §9).
   // Requiring one here would block TAC invoices for no reason.
@@ -77,6 +80,8 @@ export async function loadInvoiceSendContext(req: Request, id: string, finalizeN
 
   return {
     supabase, profile, invoice, contact, org, orgEmail, contactEmail, shell,
+    standingCc: ccFor(contact),
+    recipientIsOverride: usesOverride(contact, 'invoice'),
     balanceDue, dueText, bankHtml, bankText,
     firstName: contact?.first_name?.trim() as string | undefined,
   }

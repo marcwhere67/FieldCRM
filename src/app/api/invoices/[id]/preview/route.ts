@@ -10,6 +10,7 @@ import { resolveSenderSignatureHtml } from '@/lib/emails/signature'
 import { loadInvoiceSendContext } from '@/lib/emails/invoice-send-context'
 import { buildInvoiceEmail, defaultInvoiceMessage, defaultInvoiceSubject } from '@/lib/emails/invoice-email'
 import { contactName } from '@/lib/tac'
+import { documentSiteLine } from '@/lib/address'
 
 const previewSchema = z.object({
   subject: zShortText(300).optional(),
@@ -36,7 +37,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const tacClaim = invoice.is_tac ? contact?.tac_claim_number ?? null : null
   const subject = parsed.data.subject || (invoice.is_tac
     ? `Invoice ${invoice.invoice_number ?? ''} — ${tacClient}` + (tacClaim ? ` (claim ${tacClaim})` : '')
-    : defaultInvoiceSubject(shell.orgName, invoice.invoice_number))
+    : defaultInvoiceSubject(shell.orgName, invoice.invoice_number, documentSiteLine(invoice.service_address)))
   const message = parsed.data.message || (invoice.is_tac
     ? `Please find attached invoice ${invoice.invoice_number ?? ''} for services provided to ${tacClient}`
       + (tacClaim ? `, TAC claim ${tacClaim}` : '') + '.'

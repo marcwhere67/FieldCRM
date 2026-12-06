@@ -20,8 +20,8 @@ export default async function QuotesPage({
     .from('quotes')
     .select(`
       id, quote_number, status, subtotal, tax, total,
-      valid_until, sent_at, approved_at, created_at,
-      contacts!quotes_contact_id_fkey(id, first_name, last_name, email, phone)
+      valid_until, sent_at, approved_at, created_at, service_address,
+      contacts!quotes_contact_id_fkey(id, first_name, last_name, email, phone, address_line1, address_line2, suburb, state, postcode)
     `, { count: 'exact' })
     .eq('org_id', profile!.org_id)
     .order('created_at', { ascending: false })

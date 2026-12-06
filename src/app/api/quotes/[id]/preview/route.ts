@@ -8,6 +8,7 @@ import { getGmailAccessToken } from '@/lib/gmail'
 import { resolveSenderSignatureHtml } from '@/lib/emails/signature'
 import { loadQuoteSendContext } from '@/lib/emails/quote-send-context'
 import { buildQuoteEmail, defaultQuoteMessage, defaultQuoteSubject } from '@/lib/emails/quote-email'
+import { documentSiteLine } from '@/lib/address'
 
 const previewSchema = z.object({
   subject: zShortText(300).optional(),
@@ -25,7 +26,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const parsed = await parseBody(req, previewSchema)
   if (!parsed.ok) return parsed.response
-  const subject = parsed.data.subject || defaultQuoteSubject(shell.orgName)
+  const subject = parsed.data.subject || defaultQuoteSubject(shell.orgName, documentSiteLine(ctx.quote.service_address))
   const message = parsed.data.message || defaultQuoteMessage(firstName, shell.orgName)
 
   // Best-effort signature: only the (never-hit, per resolveSenderSignatureHtml's

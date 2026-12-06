@@ -107,3 +107,20 @@ export function sameServiceAddress(a: ServiceAddress | null, b: ServiceAddress |
     && norm(a.state) === norm(b.state)
     && norm(a.postcode) === norm(b.postcode)
 }
+
+/**
+ * One-line site label for a document in a list (2026-12-06). With a builder,
+ * every document shares the same company name — the site is the only thing
+ * that tells them apart. Returns null when the document uses the client's own
+ * address, so an ordinary client's list is unchanged.
+ */
+export function documentSiteLine(
+  serviceAddress: ServiceAddress | null | undefined,
+): string | null {
+  if (!serviceAddress?.line1?.trim()) return null
+  const label = serviceAddress.label?.trim()
+  const line = [serviceAddress.line1.trim(), (serviceAddress.suburb ?? '').trim()]
+    .filter(Boolean)
+    .join(', ')
+  return label ? `${label} — ${line}` : line
+}

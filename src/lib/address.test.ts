@@ -4,6 +4,7 @@ import {
   serviceAddressText,
   propertyToServiceAddress,
   sameServiceAddress,
+  documentSiteLine,
   type ServiceAddress,
 } from './address'
 
@@ -70,5 +71,22 @@ describe('sameServiceAddress', () => {
   it('handles nulls', () => {
     expect(sameServiceAddress(null, null)).toBe(true)
     expect(sameServiceAddress(ONEOFF, null)).toBe(false)
+  })
+})
+
+describe('documentSiteLine', () => {
+  it('names the site so a builder document identifies itself', () => {
+    expect(documentSiteLine({ line1: '14 Rehab Court', suburb: 'Inverloch', state: 'VIC', postcode: '3996' }))
+      .toBe('14 Rehab Court, Inverloch')
+  })
+
+  it('leads with the label when the site has one', () => {
+    expect(documentSiteLine({ label: 'Lot 12', line1: '3 Build St', suburb: 'Cowes', state: 'VIC', postcode: '3922' }))
+      .toBe('Lot 12 — 3 Build St, Cowes')
+  })
+
+  it('is null when the document uses the client’s own address', () => {
+    expect(documentSiteLine(null)).toBeNull()
+    expect(documentSiteLine({ line1: '   ', suburb: '', state: '', postcode: '' })).toBeNull()
   })
 })

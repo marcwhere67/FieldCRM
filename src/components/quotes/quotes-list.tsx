@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { toast } from 'sonner'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { createClient } from '@/lib/supabase/client'
+import { documentSiteLine, type ServiceAddress } from '@/lib/address'
 import { formatCurrencyExact, formatDate } from '@/lib/format'
 import { Plus, FileText, ChevronRight, Send, Pencil, Trash2 } from 'lucide-react'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
@@ -37,6 +38,7 @@ interface Quote {
   sent_at: string | null
   approved_at: string | null
   created_at: string
+  service_address?: ServiceAddress | null
   contacts: { id: string; first_name: string; last_name: string; email: string | null; phone: string | null }[] | { id: string; first_name: string; last_name: string; email: string | null; phone: string | null } | null
 }
 
@@ -345,6 +347,11 @@ export function QuotesList({ quotes, filters, total }: Props) {
                 {contact && (
                   <p style={{ color: '#1C2A35', fontSize: '13px', fontWeight: 500 }} className="group-hover:text-[#2C3E50] transition-colors">
                     {contact.first_name} {contact.last_name}
+                  </p>
+                )}
+                {documentSiteLine(quote.service_address) && (
+                  <p style={{ color: '#4A5A65', fontSize: '11px', marginTop: 1 }} className="truncate">
+                    {documentSiteLine(quote.service_address)}
                   </p>
                 )}
                 <p style={{ color: '#74808B', fontSize: '11px', marginTop: 2 }}>

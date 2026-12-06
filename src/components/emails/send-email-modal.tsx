@@ -20,6 +20,8 @@ export interface EmailDraft {
   addressWarning?: string
   /** TAC required-field problems that will block the send. */
   blockingIssues?: string[]
+  /** The contact's standing CC list, always added on top of anything typed. */
+  standingCc?: string
 }
 
 interface PreviewResponse {
@@ -187,6 +189,11 @@ export function SendEmailModal({
         <div style={{ marginBottom: 12 }}>
           <span style={label}>CC <span style={{ textTransform: 'none', letterSpacing: 0 }}>(optional)</span></span>
           <input value={cc} onChange={e => setCc(e.target.value)} placeholder="name@example.com, second@example.com" style={inp} />
+          {draft.standingCc && (
+            <p style={{ color: C.muted, fontSize: 11, marginTop: 4 }}>
+              Always CC&apos;d for this client: {draft.standingCc}
+            </p>
+          )}
         </div>
 
         <div style={{ marginBottom: showPreview ? 16 : 8 }}>

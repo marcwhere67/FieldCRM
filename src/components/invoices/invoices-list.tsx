@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { documentSiteLine, type ServiceAddress } from '@/lib/address'
 import { formatCurrencyExact, formatDate } from '@/lib/format'
 import { FileText, ChevronRight, Plus } from 'lucide-react'
 import { NewInvoiceModal } from './new-invoice-modal'
@@ -32,6 +33,7 @@ interface Invoice {
   sent_at: string | null
   created_at: string
   is_overdue: boolean
+  service_address?: ServiceAddress | null
   contacts: { id: string; first_name: string; last_name: string; email: string | null } | { id: string; first_name: string; last_name: string; email: string | null }[] | null
 }
 
@@ -188,6 +190,11 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
                 {contact && (
                   <p style={{ color: '#1C2A35', fontSize: '13px', fontWeight: 500 }} className="group-hover:text-[#2C3E50] transition-colors">
                     {contact.first_name} {contact.last_name}
+                  </p>
+                )}
+                {documentSiteLine(inv.service_address) && (
+                  <p style={{ color: '#4A5A65', fontSize: '11px', marginTop: 1 }} className="truncate">
+                    {documentSiteLine(inv.service_address)}
                   </p>
                 )}
                 <p style={{ color: '#74808B', fontSize: '11px', marginTop: 2 }}>

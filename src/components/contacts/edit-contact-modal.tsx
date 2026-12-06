@@ -41,6 +41,9 @@ export interface EditableContact {
   tac_claim_number?: string | null
   date_of_birth?: string | null
   tac_date_of_accident?: string | null
+  quote_email?: string | null
+  invoice_email?: string | null
+  cc_email?: string | null
 }
 
 // Edit form for an existing contact. Mirrors the field set of
@@ -74,6 +77,9 @@ export function EditContactModal({
     tac_claim_number: contact.tac_claim_number ?? '',
     date_of_birth: contact.date_of_birth ?? '',
     tac_date_of_accident: contact.tac_date_of_accident ?? '',
+    quote_email: contact.quote_email ?? '',
+    invoice_email: contact.invoice_email ?? '',
+    cc_email: contact.cc_email ?? '',
   })
 
   function set(field: keyof typeof form, value: string) {
@@ -137,6 +143,30 @@ export function EditContactModal({
                   </select>
                 </div>
                 <div><span style={labelSt}>Postcode</span><input value={form.postcode} onChange={e => set('postcode', e.target.value)} placeholder="3000" style={inp} /></div>
+              </div>
+            </Section>
+
+            {/* Builders often want quotes with the estimator or site manager
+                and invoices with accounts payable. Blank = use the main email,
+                which is what every ordinary client does. */}
+            <Section title="Where documents go (optional)">
+              <p style={{ color: C.muted, fontSize: 11, marginTop: -4 }}>
+                Leave blank to send everything to the main email above. Useful for builders who
+                want quotes and invoices going to different people.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <span style={labelSt}>Send quotes to</span>
+                  <input type="email" value={form.quote_email} onChange={e => set('quote_email', e.target.value)} placeholder="estimating@builder.com.au" style={inp} />
+                </div>
+                <div>
+                  <span style={labelSt}>Send invoices to</span>
+                  <input type="email" value={form.invoice_email} onChange={e => set('invoice_email', e.target.value)} placeholder="accounts@builder.com.au" style={inp} />
+                </div>
+              </div>
+              <div>
+                <span style={labelSt}>Always CC</span>
+                <input value={form.cc_email} onChange={e => set('cc_email', e.target.value)} placeholder="bob@builder.com.au, pm@builder.com.au" style={inp} />
               </div>
             </Section>
 

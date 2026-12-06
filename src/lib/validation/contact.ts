@@ -54,6 +54,10 @@ export const contactUpdateSchema = z.object({
   first_name: zRequiredText(100),
   last_name: zRequiredText(100),
   email: zEmailOptional,
+  // Per-document-type recipients (2026-12-06). Blank = use `email`.
+  quote_email: zEmailOptional,
+  invoice_email: zEmailOptional,
+  cc_email: zNullableText(500),
   phone: zAuPhoneOptional,
   company_name: zNullableText(200),
   address_line1: zNullableText(200),
