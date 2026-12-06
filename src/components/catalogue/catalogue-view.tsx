@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { Plus, Search, Package, Wrench, Pencil, Archive, ArchiveRestore, X } from 'lucide-react'
+import { TacItemsSection, type TacItem } from './tac-items-section'
 
 const C = {
   navy: '#2C3E50', sage: '#76A58F', cream: '#F5F0EB',
@@ -19,13 +20,13 @@ interface Product {
   type: 'service' | 'product'; unit_price: number; unit: string
   category: string | null; active: boolean
 }
-interface Props { initialProducts: Product[]; canManage: boolean }
+interface Props { initialProducts: Product[]; canManage: boolean; initialTacItems?: TacItem[] }
 
 const UNITS = ['each', 'hour', 'day', 'm²', 'm', 'kg', 'litre', 'visit', 'job']
 const fmt = (n: number) => `$${n.toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const emptyForm = { name: '', description: '', type: 'service' as 'service' | 'product', unit_price: '', unit: 'each', category: '' }
 
-export function CatalogueView({ initialProducts, canManage }: Props) {
+export function CatalogueView({ initialProducts, canManage, initialTacItems = [] }: Props) {
   const [products, setProducts] = useState<Product[]>(initialProducts)
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<'all' | 'service' | 'product'>('all')
@@ -161,6 +162,14 @@ export function CatalogueView({ initialProducts, canManage }: Props) {
               </div>
             )}
           </section>
+        )}
+
+        {/* TAC item library (SPEC §9). Shown only once there is something to
+            show, or when the user can add one — it is irrelevant to a business
+            that never invoices an insurer. The type filter is about
+            products/services, so it does not apply here. */}
+        {(initialTacItems.length > 0 || canManage) && (
+          <TacItemsSection initialItems={initialTacItems} canManage={canManage} showArchived={showInactive} />
         )}
       </div>
 

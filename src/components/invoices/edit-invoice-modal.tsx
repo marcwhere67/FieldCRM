@@ -6,6 +6,7 @@ import { X, Plus, Trash2 } from 'lucide-react'
 import { formatCurrencyExact } from '@/lib/format'
 import { computeTotals, lineSubtotal, type MoneyLine } from '@/lib/money'
 import { AddressPicker } from '@/components/properties/address-picker'
+import { useTacItems } from '@/lib/use-tac-items'
 import type { ServiceAddress, ServiceAddressSelection } from '@/lib/address'
 
 interface InvoiceLine extends MoneyLine {
@@ -36,6 +37,7 @@ interface Props {
 
 export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, contactId, initialPropertyId, initialServiceAddress, initialIsTac, initialPurchaseOrder, onClose, onSaved }: Props) {
   const [isTac, setIsTac] = useState(initialIsTac ?? false)
+  const tacItems = useTacItems(isTac)
   const [purchaseOrder, setPurchaseOrder] = useState(initialPurchaseOrder ?? '')
   const [lineItems, setLineItems] = useState<InvoiceLine[]>(
     initialLines.length > 0
@@ -57,6 +59,23 @@ export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, conta
       const updated = { ...item, [field]: value }
       if (field === 'quantity' || field === 'unit_price') updated.subtotal = lineSubtotal(Number(updated.quantity), Number(updated.unit_price))
       return updated
+    }))
+  }
+
+  // Picking a code from the library fills the line's description, rate and
+  // GST treatment, so the rate can't drift from the fee schedule by a typo.
+  function applyTacItem(index: number, code: string) {
+    const match = tacItems.find(t => t.code.toLowerCase() === code.trim().toLowerCase())
+    setLineItems(prev => prev.map((item, i) => {
+      if (i !== index) return item
+      const next = { ...item, tac_code: code }
+      if (match) {
+        next.description = match.description
+        next.unit_price = match.rate
+        next.tax_rate = match.tax_treatment === 'gst' ? 10 : 0
+        next.subtotal = lineSubtotal(Number(next.quantity), Number(match.rate))
+      }
+      return next
     }))
   }
 
@@ -111,6 +130,9 @@ export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, conta
                 <p style={{ color: C.muted, fontSize: 11, lineHeight: 1.5 }}>
                   Addressed to the TAC, not the client. The client is never emailed and never chased for payment.
                 </p>
+                <datalist id="tac-item-codes">
+                  {tacItems.map(t => <option key={t.id} value={t.code}>{`${t.description} — $${t.rate}`}</option>)}
+                </datalist>
                 <div>
                   <label style={labelSt}>Purchase order number (if TAC supplied one)</label>
                   <input value={purchaseOrder} onChange={e => setPurchaseOrder(e.target.value)} placeholder="PO-123456" style={inp} />
@@ -161,7 +183,7 @@ export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, conta
                   <div className="grid grid-cols-3 gap-2" style={{ gridColumn: '1 / -1', paddingTop: 2 }}>
                     <div>
                       <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Item no.</span>
-                      <input value={item.tac_code ?? ''} onChange={e => updateLine(i, 'tac_code', e.target.value)} placeholder="HH01" style={{ ...inp, padding: '5px 8px', fontSize: 12 }} />
+                      <input list="tac-item-codes" value={item.tac_code ?? ''} onChange={e => applyTacItem(i, e.target.value)} placeholder="HH01" style={{ ...inp, padding: '5px 8px', fontSize: 12 }} />
                     </div>
                     <div>
                       <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Date of service</span>

@@ -18,9 +18,18 @@ export default async function CataloguePage() {
     .order('type')
     .order('name')
 
+  // The TAC item library ships in 2026-12-05_tac_insurer_billing.sql; an
+  // environment without that migration should still render the catalogue.
+  const { data: tacItems } = await supabase
+    .from('tac_items')
+    .select('id, code, description, rate, unit, tax_treatment, active, notes')
+    .eq('org_id', profile.org_id)
+    .order('code')
+
   return (
     <CatalogueView
       initialProducts={products ?? []}
+      initialTacItems={tacItems ?? []}
       canManage={['admin', 'manager'].includes(profile.role)}
     />
   )
