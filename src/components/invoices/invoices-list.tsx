@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter, usePathname } from 'next/navigation'
 import Link from 'next/link'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { formatCurrency, formatDate } from '@/lib/format'
+import { formatCurrencyExact, formatDate } from '@/lib/format'
 import { FileText, ChevronRight, Plus } from 'lucide-react'
 import { NewInvoiceModal } from './new-invoice-modal'
 
@@ -100,9 +100,9 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
       {/* Stat strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
-          { label: 'Outstanding', value: formatCurrency(outstanding), accent: '#2563eb', sub: 'awaiting payment' },
-          { label: 'Overdue',     value: formatCurrency(overdue),     accent: overdue > 0 ? '#dc2626' : '#74808B', sub: overdue > 0 ? 'needs attention' : 'all clear' },
-          { label: 'Paid this month', value: formatCurrency(paidThisMonth), accent: '#76A58F', sub: 'collected' },
+          { label: 'Outstanding', value: formatCurrencyExact(outstanding), accent: '#2563eb', sub: 'awaiting payment' },
+          { label: 'Overdue',     value: formatCurrencyExact(overdue),     accent: overdue > 0 ? '#dc2626' : '#74808B', sub: overdue > 0 ? 'needs attention' : 'all clear' },
+          { label: 'Paid this month', value: formatCurrencyExact(paidThisMonth), accent: '#76A58F', sub: 'collected' },
         ].map(s => (
           <div key={s.label} style={{ border: '1px solid rgba(44,62,80,0.09)', boxShadow: '0 1px 3px rgba(44,62,80,0.05)', backgroundColor: '#fff' }} className="p-5">
             <div style={{ borderTop: `2px solid ${s.accent}` }} className="pt-4">
@@ -200,13 +200,13 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
               {/* Amount */}
               <div className="text-right shrink-0">
                 <p style={{ fontFamily: "var(--font-cormorant,'Cormorant Garamond',Georgia,serif)", color: '#2C3E50', fontSize: '20px', lineHeight: 1 }}>
-                  {formatCurrency(balanceDue)}
+                  {formatCurrencyExact(balanceDue)}
                 </p>
                 {inv.deposit_credit > 0 && (
-                  <p style={{ color: '#74808B', fontSize: '10px', marginTop: 2 }}>after {formatCurrency(inv.deposit_credit)} deposit</p>
+                  <p style={{ color: '#74808B', fontSize: '10px', marginTop: 2 }}>after {formatCurrencyExact(inv.deposit_credit)} deposit</p>
                 )}
                 {!inv.deposit_credit && inv.tax > 0 && (
-                  <p style={{ color: '#74808B', fontSize: '10px', marginTop: 2 }}>incl. {formatCurrency(inv.tax)} GST</p>
+                  <p style={{ color: '#74808B', fontSize: '10px', marginTop: 2 }}>incl. {formatCurrencyExact(inv.tax)} GST</p>
                 )}
               </div>
 

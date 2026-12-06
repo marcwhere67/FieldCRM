@@ -72,4 +72,10 @@ describe('formatCurrencyExact', () => {
   it('handles zero', () => {
     expect(formatCurrencyExact(0)).toBe('$0.00')
   })
+
+  it('keeps the cents on an amount that would round up a whole dollar', () => {
+    // Regression: invoices used formatCurrency, so $94.76 displayed as "$95".
+    expect(formatCurrencyExact(94.76)).toBe('$94.76')
+    expect(formatCurrencyExact(94.4)).toBe('$94.40')
+  })
 })

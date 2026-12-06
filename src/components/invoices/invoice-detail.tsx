@@ -5,7 +5,7 @@ import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { formatCurrency, formatDate, melbourneDateOnly } from '@/lib/format'
+import { formatCurrencyExact, formatDate, melbourneDateOnly } from '@/lib/format'
 import { toast } from 'sonner'
 import { ArrowLeft, Send, CheckCircle, Trash2, MoreHorizontal, AlertCircle, FileText, Download, Pencil } from 'lucide-react'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
@@ -87,7 +87,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
   const [receiptMsg, setReceiptMsg] = useState<string | null>(null)
   const defaultReceiptMsg = defaultReceiptMessage({
     firstName: contact?.first_name?.trim(),
-    paidLine: formatCurrency(Number(payForm.amount) || 0),
+    paidLine: formatCurrencyExact(Number(payForm.amount) || 0),
     invoiceNumber: invoice.invoice_number ?? '',
   })
   const receiptValue = receiptMsg ?? defaultReceiptMsg
@@ -144,7 +144,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
       })
       const data = await res.json().catch(() => null)
       if (!res.ok) { toast.error(data?.error ?? 'Failed to record payment'); return }
-      const msg = data.status === 'paid' ? 'Payment recorded — invoice paid in full' : `Payment recorded — ${formatCurrency(data.balance_remaining)} remaining`
+      const msg = data.status === 'paid' ? 'Payment recorded — invoice paid in full' : `Payment recorded — ${formatCurrencyExact(data.balance_remaining)} remaining`
       if (data.receipt_warning) toast.warning(`${msg}. Receipt email failed: ${data.receipt_warning}`)
       else toast.success(payForm.send_receipt && contact?.email ? `${msg} — receipt sent` : msg)
       setShowPayment(false); router.refresh()
@@ -292,7 +292,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
         }} className="flex items-center gap-3">
           <CheckCircle className="w-4 h-4 shrink-0" style={{ color: depositInvoice.status === 'paid' ? C.sage : '#b45309' }} />
           <p style={{ color: depositInvoice.status === 'paid' ? '#5d8c76' : '#b45309', fontSize: 13 }}>
-            Deposit invoice {depositInvoice.invoice_number} — {formatCurrency(depositInvoice.total)}
+            Deposit invoice {depositInvoice.invoice_number} — {formatCurrencyExact(depositInvoice.total)}
             {depositInvoice.status === 'paid' ? ` paid ${formatDate(depositInvoice.paid_at!)}` : ' — awaiting payment'}
           </p>
           <Link href={`/invoices/${depositInvoice.id}`} style={{ marginLeft: 'auto', color: C.muted, fontSize: 11 }} className="hover:text-[#2C3E50] transition-colors">View →</Link>
@@ -361,9 +361,9 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
             <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, padding: '10px 0', borderBottom: `1px solid ${C.subtle}` }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.45 }}>{item.description}</p>
-                <p style={{ color: C.muted, fontSize: 11, marginTop: 3 }}>{item.quantity} × {formatCurrency(item.unit_price)}</p>
+                <p style={{ color: C.muted, fontSize: 11, marginTop: 3 }}>{item.quantity} × {formatCurrencyExact(item.unit_price)}</p>
               </div>
-              <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 15, whiteSpace: 'nowrap' }}>{formatCurrency(item.subtotal)}</p>
+              <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 15, whiteSpace: 'nowrap' }}>{formatCurrencyExact(item.subtotal)}</p>
             </div>
           ))}
         </div>
@@ -373,27 +373,27 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
           <div style={{ marginLeft: 'auto', width: '100%', maxWidth: 256 }} className="space-y-2">
             <div className="flex justify-between" style={{ fontSize: 13 }}>
               <span style={{ color: '#4A5A65' }}>Subtotal</span>
-              <span style={{ color: '#4A5A65' }}>{formatCurrency(invoice.subtotal)}</span>
+              <span style={{ color: '#4A5A65' }}>{formatCurrencyExact(invoice.subtotal)}</span>
             </div>
             {invoice.tax > 0 && (
               <div className="flex justify-between" style={{ fontSize: 13 }}>
                 <span style={{ color: '#4A5A65' }}>GST (10%)</span>
-                <span style={{ color: '#4A5A65' }}>{formatCurrency(invoice.tax)}</span>
+                <span style={{ color: '#4A5A65' }}>{formatCurrencyExact(invoice.tax)}</span>
               </div>
             )}
             <div className="flex justify-between" style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 4 }}>
               <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 17 }}>Total</span>
-              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 17 }}>{formatCurrency(invoice.total)}</span>
+              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 17 }}>{formatCurrencyExact(invoice.total)}</span>
             </div>
             {(invoice.deposit_credit ?? 0) > 0 && (
               <>
                 <div className="flex justify-between" style={{ fontSize: 13 }}>
                   <span style={{ color: C.sage }}>Deposit paid</span>
-                  <span style={{ color: C.sage }}>− {formatCurrency(invoice.deposit_credit)}</span>
+                  <span style={{ color: C.sage }}>− {formatCurrencyExact(invoice.deposit_credit)}</span>
                 </div>
                 <div className="flex justify-between" style={{ borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 4 }}>
                   <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 17 }}>Balance due</span>
-                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 17 }}>{formatCurrency(balanceDue)}</span>
+                  <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 17 }}>{formatCurrencyExact(balanceDue)}</span>
                 </div>
               </>
             )}
@@ -416,7 +416,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
           </div>
           {payments.map(p => (
             <div key={p.id} style={{ borderBottom: `1px solid ${C.border}`, padding: '12px 24px' }} className="flex items-center gap-4 flex-wrap">
-              <span style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>{formatCurrency(p.amount)}</span>
+              <span style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>{formatCurrencyExact(p.amount)}</span>
               <span style={{ color: '#4A5A65', fontSize: 12 }}>{p.recorded_at ? formatDate(p.recorded_at) : '—'}</span>
               <span style={{ color: C.muted, fontSize: 12 }} className="capitalize">{p.method.replace(/_/g, ' ')}</span>
               {p.reference && <span style={{ color: C.muted, fontSize: 12 }}>Ref: {p.reference}</span>}
@@ -446,7 +446,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
           style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(28,42,53,0.45)', zIndex: 50, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16 }}>
           <div onClick={e => e.stopPropagation()} style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, width: '100%', maxWidth: 420, padding: 24 }}>
             <h3 style={{ fontFamily: C.serif, color: C.navy, fontSize: 20, fontWeight: 300, marginBottom: 4 }}>Record Payment</h3>
-            <p style={{ color: C.muted, fontSize: 12, marginBottom: 18 }}>Invoice {invoice.invoice_number ?? 'Draft'} · {formatCurrency(balanceDue)} owing</p>
+            <p style={{ color: C.muted, fontSize: 12, marginBottom: 18 }}>Invoice {invoice.invoice_number ?? 'Draft'} · {formatCurrencyExact(balanceDue)} owing</p>
 
             {(() => {
               const lbl = { color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase' as const, marginBottom: 6, display: 'block' as const }

@@ -1,4 +1,4 @@
-import { formatCurrency } from '@/lib/format'
+import { formatCurrencyExact } from '@/lib/format'
 import { paragraphsHtml, shellHtml, signoffText, amountPanel, type EmailShell } from '@/lib/emails/shell'
 
 // Invoice + receipt emails. Same model as quote-email.ts: the editable part is
@@ -27,7 +27,7 @@ export function buildInvoiceEmail(opts: {
   bankText: string
 }): { html: string; text: string } {
   const { message, shell, balanceDue, dueText, bankHtml, bankText } = opts
-  const balanceFormatted = formatCurrency(balanceDue)
+  const balanceFormatted = formatCurrencyExact(balanceDue)
   const amountLine = amountPanel(dueText ? `Amount due · ${dueText}` : 'Amount due', balanceFormatted, { color: '#2C3E50' })
   const closing = `<p style="margin:0 0 16px;">Please use your invoice number as the payment reference. If you have any questions, feel free to call or reply to this email.</p>`
 

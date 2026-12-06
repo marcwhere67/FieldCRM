@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { X, Plus, Trash2 } from 'lucide-react'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrencyExact } from '@/lib/format'
 import { computeTotals, lineSubtotal, type MoneyLine } from '@/lib/money'
 import { ContactPicker } from '@/components/contacts/contact-picker'
 import { AddressPicker } from '@/components/properties/address-picker'
@@ -159,7 +159,7 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
                   </div>
                   <div style={{ textAlign: 'right' }}>
                     <span className="sm:hidden block" style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Total</span>
-                    <span style={{ color: C.navy, fontSize: 12, fontWeight: 500 }}>{formatCurrency(item.subtotal ?? 0)}</span>
+                    <span style={{ color: C.navy, fontSize: 12, fontWeight: 500 }}>{formatCurrencyExact(item.subtotal ?? 0)}</span>
                   </div>
                 </div>
                 <button onClick={() => removeLine(i)} style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer', justifySelf: 'end' }} className="sm:justify-self-auto">
@@ -187,9 +187,9 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <div style={{ width: 200 }} className="space-y-1">
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>Subtotal</span><span>{formatCurrency(subtotal)}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>Tax</span><span>{formatCurrency(tax)}</span></div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 500, color: C.navy }}><span>Total</span><span>{formatCurrency(total)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>Subtotal</span><span>{formatCurrencyExact(subtotal)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: C.muted }}><span>Tax</span><span>{formatCurrencyExact(tax)}</span></div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 500, color: C.navy }}><span>Total</span><span>{formatCurrencyExact(total)}</span></div>
             </div>
           </div>
         </div>

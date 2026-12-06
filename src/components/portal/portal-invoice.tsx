@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { ChevronLeft, ExternalLink, Download } from 'lucide-react'
-import { formatDate, formatCurrency } from '@/lib/format'
+import { formatDate, formatCurrencyExact } from '@/lib/format'
 
 interface LineItem { description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
 interface Invoice {
@@ -91,19 +91,19 @@ export function PortalInvoice({ invoice, orgName }: Props) {
               <div key={i} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 8, padding: '10px 16px', borderBottom: i < invoice.line_items.length - 1 ? `1px solid ${C.border}` : 'none', backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8' }}>
                 <div style={{ color: C.fg, fontSize: 13 }}>{item.description}</div>
                 <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{item.quantity}</div>
-                <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{formatCurrency(item.unit_price)}</div>
-                <div style={{ color: C.fg, fontSize: 13, textAlign: 'right', fontWeight: 500 }}>{formatCurrency(item.subtotal)}</div>
+                <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{formatCurrencyExact(item.unit_price)}</div>
+                <div style={{ color: C.fg, fontSize: 13, textAlign: 'right', fontWeight: 500 }}>{formatCurrencyExact(item.subtotal)}</div>
               </div>
             ))}
           </div>
           <div style={{ borderTop: `1px solid ${C.border}`, padding: '14px 16px' }} className="space-y-2">
             {/* GST only shown when actually charged — see invoice-pdf.tsx */}
-            {[['Subtotal', formatCurrency(invoice.subtotal)], ...(invoice.tax > 0 ? [['GST (10%)', formatCurrency(invoice.tax)]] : [])].map(([l, v]) => (
+            {[['Subtotal', formatCurrencyExact(invoice.subtotal)], ...(invoice.tax > 0 ? [['GST (10%)', formatCurrencyExact(invoice.tax)]] : [])].map(([l, v]) => (
               <div key={l} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, color: C.muted }}><span>{l}</span><span>{v}</span></div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: `1px solid ${C.border}`, paddingTop: 10, marginTop: 4 }}>
               <span style={{ color: C.navy, fontSize: 14, fontWeight: 600 }}>Total</span>
-              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrency(invoice.total)}</span>
+              <span style={{ fontFamily: C.serif, color: C.navy, fontSize: 18 }}>{formatCurrencyExact(invoice.total)}</span>
             </div>
           </div>
         </div>
@@ -112,7 +112,7 @@ export function PortalInvoice({ invoice, orgName }: Props) {
           <div style={{ backgroundColor: '#fff', border: `1px solid ${C.border}`, padding: 20 }} className="space-y-3">
             <h3 style={{ color: C.navy, fontSize: 13, fontWeight: 500 }}>Pay this invoice</h3>
             <p style={{ color: C.muted, fontSize: 13 }}>
-              Pay securely online. Amount due: <strong style={{ color: C.navy }}>{formatCurrency(invoice.total)}</strong>
+              Pay securely online. Amount due: <strong style={{ color: C.navy }}>{formatCurrencyExact(invoice.total)}</strong>
             </p>
             <a href={invoice.stripe_payment_link ?? '#'} target="_blank" rel="noreferrer"
               style={{ display: 'inline-flex', alignItems: 'center', gap: 8, backgroundColor: C.sage, color: '#fff', padding: '9px 20px', fontSize: 12, letterSpacing: '0.08em', textDecoration: 'none' }}

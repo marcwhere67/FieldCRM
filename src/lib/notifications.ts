@@ -6,7 +6,7 @@
 // device): office staff get the money/customer signals; field crew only get
 // work assigned to them. We never ping the person who performed the action.
 import { sendPushToOrg } from '@/lib/push'
-import { formatCurrency } from '@/lib/format'
+import { formatCurrency, formatCurrencyExact } from '@/lib/format'
 
 // Office = who runs the business and chases money/leads/quotes.
 const OFFICE_ROLES = ['admin', 'manager']
@@ -53,7 +53,7 @@ export function notifyPaymentReceived(
   payment: { customerName: string; amount: number; invoiceNumber: string; fullyPaid: boolean },
 ): Promise<void> {
   return sendPushToOrg(orgId, {
-    title: `Payment received: ${formatCurrency(payment.amount)}`,
+    title: `Payment received: ${formatCurrencyExact(payment.amount)}`,
     body: `${payment.customerName} · ${payment.invoiceNumber}${payment.fullyPaid ? ' · paid in full' : ' · partial'}`,
     url: '/invoices',
     tag: `fieldcrm-pay-${payment.invoiceNumber}`,

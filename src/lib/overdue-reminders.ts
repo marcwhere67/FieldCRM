@@ -6,7 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { getGmailAccessToken, sendEmailViaGmail } from '@/lib/gmail'
 import { buildInvoiceEmail, type EmailShell } from '@/lib/emails/invoice-email'
-import { formatCurrency, formatDate, melbourneDateOnly } from '@/lib/format'
+import { formatCurrencyExact, formatDate, melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
 
 const REMINDER_INTERVAL_DAYS = 7
@@ -57,7 +57,7 @@ export async function sendOverdueReminders(supabase: SupabaseClient): Promise<{ 
 
     const firstName = contact.first_name?.trim() || 'there'
     const daysOverdue = Math.max(1, Math.floor((Date.now() - new Date(inv.due_date).getTime()) / 86400000))
-    const message = `Hi ${firstName},\n\nA friendly reminder that invoice ${inv.invoice_number} is now overdue — it was due on ${formatDate(inv.due_date)} (${daysOverdue} day${daysOverdue > 1 ? 's' : ''} ago). The amount still outstanding is ${formatCurrency(amountDue)}.\n\nWhen you have a moment, please arrange payment using the details below. If you've already paid, thank you — please disregard this reminder.`
+    const message = `Hi ${firstName},\n\nA friendly reminder that invoice ${inv.invoice_number} is now overdue — it was due on ${formatDate(inv.due_date)} (${daysOverdue} day${daysOverdue > 1 ? 's' : ''} ago). The amount still outstanding is ${formatCurrencyExact(amountDue)}.\n\nWhen you have a moment, please arrange payment using the details below. If you've already paid, thank you — please disregard this reminder.`
     const shell: EmailShell = { orgName: org.name, orgEmail: org.email, orgPhone: null, senderName: org.name, logoUrl: '' }
     const { html, text } = buildInvoiceEmail({
       message, shell, balanceDue: amountDue, dueText: formatDate(inv.due_date), bankHtml: org.bankHtml, bankText: org.bankText,
