@@ -17,6 +17,7 @@ import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/render
 import path from 'path'
 import { registerPdfFonts, SERIF } from './fonts'
 import { stripDocYear } from '../format'
+import { resolveServiceAddress, type ServiceAddress } from '../address'
 
 registerPdfFonts()
 
@@ -179,6 +180,8 @@ interface Props {
     due_date: string | null
     tac_purchase_order?: string | null
     notes_client?: string | null
+    /** Where the work was done, if that differs from the billing address. */
+    service_address?: ServiceAddress | null
   }
   org: {
     name: string
@@ -220,6 +223,9 @@ export function TacInvoicePDF({ invoice, org, client }: Props) {
   const lines = (invoice.line_items ?? []).map(computeTacLine)
   const totals = sumTacLines(lines)
   const providerName = org.provider_name?.trim() || org.name
+  // TAC asks for the service location only when it differs from the billing
+  // address, so this prints nothing on the usual same-address invoice.
+  const serviceLoc = resolveServiceAddress(invoice.service_address, null)
 
   return (
     <Document>
@@ -258,6 +264,12 @@ export function TacInvoicePDF({ invoice, org, client }: Props) {
               {org.email ? `\n${org.email}` : ''}
               {org.phone ? `\n${org.phone}` : ''}
             </Text>
+            {serviceLoc && (
+              <View style={{ marginTop: 6 }}>
+                <Text style={styles.sectionLabel}>Service location</Text>
+                <Text style={styles.body}>{serviceLoc.lines.join('\n')}</Text>
+              </View>
+            )}
           </View>
           <View style={styles.col}>
             <Text style={styles.sectionLabel}>Provider details</Text>
