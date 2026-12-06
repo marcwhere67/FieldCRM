@@ -64,7 +64,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       subject: `Invoice ${ctx.invoice.invoice_number ?? ''} — ${client}` + (claim ? ` (claim ${claim})` : ''),
       message:
         `Please find attached invoice ${ctx.invoice.invoice_number ?? ''} for services provided to ${client}` +
-        (claim ? `, TAC claim ${claim}` : '') + `.\n\n${ctx.org?.name ?? ''}`,
+        (claim ? `, TAC claim ${claim}` : '') + '.',
       isTac: true,
       recipientLabel: 'TAC (the insurer) — not the client',
       blockingIssues: readiness.blockingIssues,
@@ -162,12 +162,21 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         `Please find attached invoice ${invoice.invoice_number} for services provided to ` +
           `${contactName(contact)}` +
           (snapshot.claim_number ? `, TAC claim ${snapshot.claim_number}` : '') +
-          `.\n\n${org?.name ?? ''}`
+          `.`
       const fromHeader = shell.orgName ? `"${shell.orgName.replace(/"/g, '')}" <${orgEmail}>` : orgEmail
 
+      // Same branded shell as every other invoice email — logo, amount panel,
+      // bank block and the real signature — rather than bare HTML. Only the
+      // wording differs, because the reader is the insurer, not the client.
+      shell.signatureHtml = await resolveSenderSignatureHtml(supabase, profile.id, profile.org_id, accessToken, {
+        name: org?.name ?? null, phone: org?.phone ?? null, email: orgEmail, logoUrl: shell.logoUrl,
+      })
+      const { html: tacHtml, text: tacText } = buildInvoiceEmail({
+        message: tacBody, shell, balanceDue, dueText, bankHtml, bankText,
+      })
+
       await sendEmailViaGmail(
-        accessToken, fromHeader, tacEmail, tacSubject,
-        `<p>${tacBody.replace(/\n/g, '<br>')}</p>`, tacBody,
+        accessToken, fromHeader, tacEmail, tacSubject, tacHtml, tacText,
         [{ filename: `${invoice.invoice_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' }],
         parsed.data.cc,
       )
