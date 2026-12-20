@@ -11,7 +11,7 @@ import { ArrowLeft, Send, CheckCircle, Trash2, MoreHorizontal, AlertCircle, File
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
 import { EditInvoiceModal } from '@/components/invoices/edit-invoice-modal'
 import { ShareDocButton } from '@/components/ui/share-doc-button'
-import { defaultReceiptMessage } from '@/lib/emails/invoice-email'
+import { defaultReceiptMessage, defaultTacReceiptMessage } from '@/lib/emails/invoice-email'
 import { resolveServiceAddress, type ServiceAddress } from '@/lib/address'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -39,6 +39,7 @@ interface LineItem {
 }
 interface Contact {
   id: string; first_name: string; last_name: string; email: string | null; phone: string | null
+  invoice_email?: string | null; cc_email?: string | null
   address_line1?: string | null; address_line2?: string | null; suburb?: string | null; state?: string | null; postcode?: string | null
   // TAC-only (SPEC §9).
   tac_claim_number?: string | null; date_of_birth?: string | null; tac_date_of_accident?: string | null
@@ -61,6 +62,7 @@ interface Org {
   logo_url: string | null; default_payment_terms_days: number | null
   // TAC-only (SPEC §9).
   provider_name?: string | null; provider_type?: string | null; provider_medicare_stem?: string | null
+  tac_invoice_email?: string | null
 }
 interface DepositInvoice { id: string; invoice_number: string; total: number; status: string; paid_at: string | null }
 interface Payment { id: string; receipt_number: string | null; amount: number; method: string; recorded_at: string | null; reference: string | null }
@@ -81,6 +83,18 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
   const balanceDue = invoice.total - (invoice.deposit_credit ?? 0)
   const st = STATUS_STYLE[displayStatus] ?? STATUS_STYLE.draft
 
+  // Where a receipt for this invoice is allowed to go. On a TAC invoice the TAC
+  // paid, so the receipt goes to the TAC's own address — never to the injured
+  // client on contact_id, who paid nothing and whose claim number the receipt
+  // carries. Mirrors resolveReceiptTarget() on the server (src/lib/receipts.ts).
+  // The domain check is inline rather than imported from validation/tac so zod
+  // stays out of the client bundle (same approach as business-settings.tsx).
+  const tacReceiptEmail = (org?.tac_invoice_email ?? '').trim().toLowerCase()
+  const tacReceiptOk = tacReceiptEmail.endsWith('@tac.vic.gov.au')
+  const receiptTo = invoice.is_tac
+    ? (tacReceiptOk ? tacReceiptEmail : null)
+    : ((contact?.invoice_email?.trim() || contact?.email?.trim()) ?? null)
+
   const [showPayment, setShowPayment] = useState(false)
   // Idempotency key: minted once when the modal opens, reused on every retry so
   // a double-tap or retry-after-timeout can't record the payment twice.
@@ -91,16 +105,23 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
     method: 'bank_transfer',
     reference: invoice.invoice_number ?? '',
     note: '',
-    send_receipt: !!contact?.email,
+    send_receipt: !!receiptTo,
   })
   const setPay = (k: string, v: string | boolean) => setPayForm(f => ({ ...f, [k]: v }))
   // Editable receipt message. null = untouched → track the amount live.
   const [receiptMsg, setReceiptMsg] = useState<string | null>(null)
-  const defaultReceiptMsg = defaultReceiptMessage({
-    firstName: contact?.first_name?.trim(),
-    paidLine: formatCurrencyExact(Number(payForm.amount) || 0),
-    invoiceNumber: invoice.invoice_number ?? '',
-  })
+  const defaultReceiptMsg = invoice.is_tac
+    ? defaultTacReceiptMessage({
+        paidLine: formatCurrencyExact(Number(payForm.amount) || 0),
+        invoiceNumber: invoice.invoice_number ?? '',
+        clientName: [contact?.first_name, contact?.last_name].filter(Boolean).join(' ').trim(),
+        claimNumber: contact?.tac_claim_number ?? null,
+      })
+    : defaultReceiptMessage({
+        firstName: contact?.first_name?.trim(),
+        paidLine: formatCurrencyExact(Number(payForm.amount) || 0),
+        invoiceNumber: invoice.invoice_number ?? '',
+      })
   const receiptValue = receiptMsg ?? defaultReceiptMsg
 
   const [emailDraft, setEmailDraft] = useState<EmailDraft | null>(null)
@@ -159,7 +180,8 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
       if (!res.ok) { toast.error(data?.error ?? 'Failed to record payment'); return }
       const msg = data.status === 'paid' ? 'Payment recorded — invoice paid in full' : `Payment recorded — ${formatCurrencyExact(data.balance_remaining)} remaining`
       if (data.receipt_warning) toast.warning(`${msg}. Receipt email failed: ${data.receipt_warning}`)
-      else toast.success(payForm.send_receipt && contact?.email ? `${msg} — receipt sent` : msg)
+      else if (data.receipt_sent_to) toast.success(`${msg} — receipt sent to ${data.receipt_sent_to}`)
+      else toast.success(msg)
       setShowPayment(false); router.refresh()
     })
   }
@@ -169,7 +191,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
       const res = await fetch(`/api/payments/${paymentId}/send`, { method: 'POST' })
       const data = await res.json().catch(() => null)
       if (!res.ok) { toast.error(data?.error ?? 'Failed to resend receipt'); return }
-      toast.success(contact?.email ? `Receipt resent to ${contact.email}` : 'Receipt resent')
+      toast.success(data?.sent_to ? `Receipt resent to ${data.sent_to}` : 'Receipt resent')
     })
   }
 
@@ -484,7 +506,7 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
               <span style={{ color: C.muted, fontSize: 12 }} className="capitalize">{p.method.replace(/_/g, ' ')}</span>
               {p.reference && <span style={{ color: C.muted, fontSize: 12 }}>Ref: {p.reference}</span>}
               <div style={{ marginLeft: 'auto' }} className="flex items-center gap-2">
-                {contact?.email && (
+                {receiptTo && (
                   <button onClick={() => resendReceipt(p.id)} disabled={isPending}
                     style={{ border: `1px solid ${C.border}`, color: '#4A5A65', backgroundColor: '#fff', padding: '5px 12px', fontSize: 10, letterSpacing: '0.08em' }}
                     className="inline-flex items-center gap-1.5 uppercase hover:opacity-80 transition-opacity disabled:opacity-40">
@@ -544,13 +566,31 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
                     <label style={lbl}>Note (optional)</label>
                     <input value={payForm.note} onChange={e => setPay('note', e.target.value)} style={inp} />
                   </div>
-                  {contact?.email && (
+                  {receiptTo && (
                     <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: C.fg, cursor: 'pointer' }}>
                       <input type="checkbox" checked={payForm.send_receipt} onChange={e => setPay('send_receipt', e.target.checked)} />
-                      Email receipt to {contact.email}
+                      {invoice.is_tac ? <>Email receipt to TAC ({receiptTo})</> : <>Email receipt to {receiptTo}</>}
                     </label>
                   )}
-                  {contact?.email && payForm.send_receipt && (
+                  {invoice.is_tac && !receiptTo && (
+                    <div style={{ backgroundColor: '#FFFBEB', border: '1px solid #FDE68A', padding: '10px 12px' }}>
+                      <p style={{ color: '#92400E', fontSize: 12, lineHeight: 1.5 }}>
+                        {tacReceiptEmail
+                          ? <>The TAC invoice address (<strong>{tacReceiptEmail}</strong>) isn&rsquo;t a @tac.vic.gov.au address, so no receipt will be emailed. Fix it in Settings &rarr; Business &rarr; TAC Invoicing.</>
+                          : <>No TAC invoice address is set, so no receipt will be emailed. Add it in Settings &rarr; Business &rarr; TAC Invoicing.</>}
+                        {' '}The payment will still be recorded and the receipt PDF is downloadable from the payment history.
+                      </p>
+                      <p style={{ color: '#92400E', fontSize: 11, marginTop: 6 }}>
+                        A receipt is never sent to the client on a TAC invoice &mdash; the TAC paid, and the receipt carries the client&rsquo;s claim number.
+                      </p>
+                    </div>
+                  )}
+                  {invoice.is_tac && receiptTo && payForm.send_receipt && (
+                    <p style={{ color: C.muted, fontSize: 11, lineHeight: 1.5 }}>
+                      Goes to the TAC, not {contact ? `${contact.first_name} ${contact.last_name}`.trim() : 'the client'} &mdash; the TAC is the payer.
+                    </p>
+                  )}
+                  {receiptTo && payForm.send_receipt && (
                     <div>
                       <label style={lbl}>Receipt message</label>
                       <textarea value={receiptValue} onChange={e => setReceiptMsg(e.target.value)} rows={5}

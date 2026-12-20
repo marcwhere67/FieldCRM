@@ -184,6 +184,25 @@ validator, RLS coverage). No UI, no PDF template, no reminder exclusion in code 
     label read as THE address, which is why changing a job's site meant editing the
     contact record.
 
+    **Payment receipts (2026-12-20, no migration):** recording a payment on a TAC
+    invoice emailed the receipt to `contacts.email` — the injured client, who paid
+    nothing and whose claim number the receipt carries. `src/lib/receipts.ts`
+    (+13 tests) is now the single recipient rule: TAC invoice → the org's
+    `tac_invoice_email`, blocked outright if that is missing or not
+    `@tac.vic.gov.au`, never falling back to the client; ordinary invoice → the
+    contact, at the `invoice_email` override if they set one (previously the receipt
+    ignored the override the invoice honoured). Used by `POST
+    /api/invoices/[id]/payment`, `POST /api/payments/[id]/send` and
+    `GET /api/payments/[id]/pdf`. `ReceiptPDF` gained an optional `tac` block —
+    "Received from: Transport Accident Commission" plus client / claim number /
+    purchase order rows, and no client address, phone or DOB. TAC-specific email
+    prose (`defaultTacReceiptSubject` / `defaultTacReceiptMessage`, +6 tests): no
+    greeting, no thanks for a payment the recipient's client did not make, and the
+    review-request CTA suppressed. The resend route's blanket "contact has no email"
+    rejection no longer blocks a TAC receipt — TAC clients often have no email at all.
+    The Record Payment modal names the actual recipient and warns, in amber, when a
+    TAC receipt cannot be sent because the address is unset or wrong-domain.
+
     **Open:** `overdue-reminders.ts` still has no test file (the `is_tac` exclusion is
     verified by reading plus the matching index predicate, not by a test). `is_tac` stays
     a boolean until a second insurer exists, at which point Settings → Business → TAC

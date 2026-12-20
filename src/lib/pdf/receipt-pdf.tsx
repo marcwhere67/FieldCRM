@@ -2,6 +2,7 @@ import { Document, Page, Text, View, StyleSheet, Image } from '@react-pdf/render
 import path from 'path'
 import { registerPdfFonts, SERIF } from './fonts'
 import { stripDocYear } from '../format'
+import { TAC_PAYER } from '../validation/tac'
 
 registerPdfFonts()
 
@@ -77,10 +78,21 @@ interface Props {
   } | null
   balanceRemaining: number
   serviceDate?: string | null
+  /**
+   * Present only on a TAC invoice (SPEC.md §9). The TAC paid, not the client,
+   * so "Received from" names the TAC and the client moves to a claim block —
+   * a receipt that said the injured person paid would be plainly false.
+   */
+  tac?: {
+    clientName: string
+    claimNumber: string | null
+    purchaseOrder: string | null
+  } | null
 }
 
-export function ReceiptPDF({ payment, invoice, org, contact, balanceRemaining, serviceDate }: Props) {
+export function ReceiptPDF({ payment, invoice, org, contact, balanceRemaining, serviceDate, tac }: Props) {
   const fullyPaid = balanceRemaining <= 0
+  const isTac = !!tac
   return (
     <Document>
       <Page size="A4" style={styles.page}>
@@ -100,17 +112,26 @@ export function ReceiptPDF({ payment, invoice, org, contact, balanceRemaining, s
         <View style={styles.partiesRow}>
           <View>
             <Text style={styles.label}>Received from</Text>
-            <Text style={styles.strong}>{contact ? `${contact.first_name} ${contact.last_name}`.trim() : '—'}</Text>
-            {contact ? (
-              <Text style={styles.contactDetails}>
-                {[
-                  contact.address_line1 || '',
-                  contact.suburb ? `${contact.suburb}${contact.state ? ` ${contact.state}` : ''}${contact.postcode ? ` ${contact.postcode}` : ''}` : '',
-                  contact.phone || '',
-                  contact.email || '',
-                ].filter(Boolean).join('\n')}
-              </Text>
-            ) : null}
+            {isTac ? (
+              <>
+                <Text style={styles.strong}>Transport Accident Commission</Text>
+                <Text style={styles.contactDetails}>{TAC_PAYER.addressLines.join('\n')}</Text>
+              </>
+            ) : (
+              <>
+                <Text style={styles.strong}>{contact ? `${contact.first_name} ${contact.last_name}`.trim() : '—'}</Text>
+                {contact ? (
+                  <Text style={styles.contactDetails}>
+                    {[
+                      contact.address_line1 || '',
+                      contact.suburb ? `${contact.suburb}${contact.state ? ` ${contact.state}` : ''}${contact.postcode ? ` ${contact.postcode}` : ''}` : '',
+                      contact.phone || '',
+                      contact.email || '',
+                    ].filter(Boolean).join('\n')}
+                  </Text>
+                ) : null}
+              </>
+            )}
           </View>
           <View style={styles.metaBlock}>
             <Text style={styles.docLabel}>Receipt</Text>
@@ -131,6 +152,24 @@ export function ReceiptPDF({ payment, invoice, org, contact, balanceRemaining, s
           <Text>Invoice</Text>
           <Text>{stripDocYear(invoice.invoice_number)}</Text>
         </View>
+        {tac?.clientName ? (
+          <View style={styles.row}>
+            <Text>Service provided to</Text>
+            <Text>{tac.clientName}</Text>
+          </View>
+        ) : null}
+        {tac?.claimNumber ? (
+          <View style={styles.row}>
+            <Text>TAC claim number</Text>
+            <Text>{tac.claimNumber}</Text>
+          </View>
+        ) : null}
+        {tac?.purchaseOrder ? (
+          <View style={styles.row}>
+            <Text>Purchase order</Text>
+            <Text>{tac.purchaseOrder}</Text>
+          </View>
+        ) : null}
         {serviceDate ? (
           <View style={styles.row}>
             <Text>Service date</Text>

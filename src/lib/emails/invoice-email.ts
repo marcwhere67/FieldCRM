@@ -60,6 +60,37 @@ export function defaultReceiptMessage(opts: {
   return `Hi ${firstName || 'there'},\n\nThank you — we've received your payment of ${paidLine} for invoice ${invoiceNumber}. Your receipt is attached.`
 }
 
+// ---------------- Receipt for a TAC payment (SPEC.md §9) ----------------
+//
+// The payer is the TAC, not the client, so none of the customer-facing receipt
+// prose fits: there is no first name to greet, no "thank you for your payment"
+// owed to someone who did not pay, and no review to ask an insurer for. The
+// claim number goes in the subject so TAC can file it against the claim.
+
+export function defaultTacReceiptSubject(
+  orgName: string,
+  receiptNumber: string,
+  claimNumber?: string | null,
+): string {
+  const claim = claimNumber?.trim() ? ` — claim ${claimNumber.trim()}` : ''
+  return `Receipt ${receiptNumber} from ${orgName}${claim}`
+}
+
+export function defaultTacReceiptMessage(opts: {
+  paidLine: string
+  invoiceNumber: string
+  clientName?: string | null
+  claimNumber?: string | null
+}): string {
+  const { paidLine, invoiceNumber, clientName, claimNumber } = opts
+  const who = [
+    clientName?.trim() || null,
+    claimNumber?.trim() ? `claim ${claimNumber.trim()}` : null,
+  ].filter(Boolean).join(' — ')
+  const forLine = who ? ` for ${who}` : ''
+  return `Payment of ${paidLine} has been received for invoice ${invoiceNumber}${forLine}.\n\nThe receipt is attached for your records. No action is required.`
+}
+
 export function buildReceiptEmail(opts: {
   message: string
   shell: EmailShell

@@ -153,5 +153,23 @@ they are **excluded from overdue/payment-reminder automation** (`where is_tac = 
 `src/lib/overdue-reminders.ts`). The client is the injured person, not the payer, and must
 never be chased for money the insurer owes.
 
+**Payment receipts.** The same party problem as the reminders, in the other direction:
+the TAC pays, so a receipt addressed to the client would be false on its face and would
+disclose their claim number to someone who is not the payer. `src/lib/receipts.ts` holds
+the single rule — `resolveReceiptTarget` — used by the record-payment route, the resend
+route and the receipt PDF route:
+- Ordinary invoice → the contact, at the same address the invoice went to (so a builder's
+  `invoice_email` override applies to the receipt too).
+- TAC invoice → `organisations.tac_invoice_email`, and **nowhere else**. A missing address,
+  or one not ending `@tac.vic.gov.au`, **blocks** the receipt; it never falls back to the
+  client. The payment is still recorded and the PDF still downloadable.
+
+The TAC receipt PDF names the Transport Accident Commission under "Received from", with
+the client, claim number and purchase order as claim reference rows; the client's address,
+phone and DOB are not repeated on a receipt. The email uses TAC-specific prose
+(`defaultTacReceiptSubject` / `defaultTacReceiptMessage`) — no greeting, no thanks for a
+payment the recipient's client did not make — and the review-request CTA is suppressed,
+since an insurer is not a customer to ask for a Google review.
+
 **Extensibility.** `is_tac` is deliberately a boolean, not a payer enum. A second insurer
 (WorkSafe, NDIS) is a schema change at that time, not speculative generality now.

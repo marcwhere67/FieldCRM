@@ -6,6 +6,7 @@ import { renderToBuffer, type DocumentProps } from '@react-pdf/renderer'
 import { createClient } from '@/lib/supabase/server'
 import { ReceiptPDF } from '@/lib/pdf/receipt-pdf'
 import { melbourneDateOnly } from '@/lib/format'
+import { resolveTacClient } from '@/lib/tac'
 
 // Download the receipt PDF for a recorded payment (same document as the receipt email).
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -23,7 +24,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { data: payment } = await supabase
     .from('payments')
-    .select('id, org_id, invoice_id, receipt_number, amount, method, recorded_at, reference, contacts!payments_contact_id_fkey(first_name, last_name, email, phone, address_line1, suburb, state, postcode)')
+    .select('id, org_id, invoice_id, receipt_number, amount, method, recorded_at, reference, contacts!payments_contact_id_fkey(first_name, last_name, email, phone, address_line1, suburb, state, postcode, tac_claim_number, date_of_birth, tac_date_of_accident)')
     .eq('id', id)
     .eq('org_id', profile.org_id)
     .single()
@@ -31,7 +32,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const [{ data: invoice }, { data: org }, { data: allPayments }] = await Promise.all([
     supabase.from('invoices')
-      .select('invoice_number, total, deposit_credit, jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
+      .select('invoice_number, total, deposit_credit, is_tac, tac_purchase_order, tac_snapshot, jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
       .eq('id', payment.invoice_id)
       .single(),
     supabase.from('organisations')
@@ -49,6 +50,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const contact = Array.isArray(payment.contacts) ? payment.contacts[0] : payment.contacts
   const job = Array.isArray(invoice.jobs) ? invoice.jobs[0] : invoice.jobs
   const serviceSrc = job?.actual_start ?? job?.scheduled_start
+  const tacClient = invoice.is_tac ? resolveTacClient(invoice.tac_snapshot, contact) : null
 
   const pdfBuffer = await renderToBuffer(
     React.createElement(ReceiptPDF, {
@@ -58,6 +60,15 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       contact,
       balanceRemaining,
       serviceDate: serviceSrc ? melbourneDateOnly(serviceSrc) : null,
+      // A TAC receipt names the TAC as payer, with the client and claim number
+      // as the claim reference (SPEC.md §9).
+      tac: tacClient
+        ? {
+            clientName: tacClient.name,
+            claimNumber: tacClient.claim_number,
+            purchaseOrder: invoice.tac_purchase_order ?? null,
+          }
+        : null,
     }) as React.ReactElement<DocumentProps>,
   )
 

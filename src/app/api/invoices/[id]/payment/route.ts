@@ -14,8 +14,11 @@ import { ReceiptPDF } from '@/lib/pdf/receipt-pdf'
 import { formatCurrencyExact, melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
 import {
-  buildReceiptEmail, defaultReceiptMessage, defaultReceiptSubject, type EmailShell,
+  buildReceiptEmail, defaultReceiptMessage, defaultReceiptSubject,
+  defaultTacReceiptMessage, defaultTacReceiptSubject, type EmailShell,
 } from '@/lib/emails/invoice-email'
+import { resolveReceiptTarget, receiptRecipient } from '@/lib/receipts'
+import { resolveTacClient } from '@/lib/tac'
 import { notifyPaymentReceived } from '@/lib/notifications'
 
 const SOURCE = 'api/invoices/[id]/payment'
@@ -59,7 +62,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const { data: invoice } = await supabase
     .from('invoices')
-    .select('id, invoice_number, org_id, contact_id, total, deposit_credit, contacts!invoices_contact_id_fkey(first_name, last_name, email, phone, address_line1, suburb, state, postcode), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
+    .select('id, invoice_number, org_id, contact_id, total, deposit_credit, is_tac, tac_purchase_order, tac_snapshot, contacts!invoices_contact_id_fkey(first_name, last_name, email, invoice_email, cc_email, phone, address_line1, suburb, state, postcode, tac_claim_number, date_of_birth, tac_date_of_accident), jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
     .eq('id', id)
     .eq('org_id', profile.org_id)
     .single()
@@ -80,6 +83,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       status: totalPaid >= amountOwed - 0.005 ? 'paid' : 'partial',
       balance_remaining: balanceRemaining,
       receipt_warning: null,
+      receipt_sent_to: null,
       idempotent_replay: true,
     })
   }
@@ -171,56 +175,95 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     fullyPaid,
   })
 
-  if (sendReceipt && contact?.email) {
+  let receiptSentTo: string | null = null
+
+  if (sendReceipt) {
     try {
       const { data: org } = await supabase
-        .from('organisations').select('name, abn, phone, email, address').eq('id', profile.org_id).single()
+        .from('organisations').select('name, abn, phone, email, address, tac_invoice_email').eq('id', profile.org_id).single()
 
-      const job = Array.isArray(invoice.jobs) ? invoice.jobs[0] : invoice.jobs
-      const serviceSrc = job?.actual_start ?? job?.scheduled_start
-      const pdfBuffer = await renderToBuffer(
-        React.createElement(ReceiptPDF, {
-          payment, invoice: { invoice_number: invoice.invoice_number, total: Number(invoice.total) },
-          org: org ?? { name: 'Us', abn: null, phone: null, email: null, address: null },
-          contact, balanceRemaining,
-          serviceDate: serviceSrc ? melbourneDateOnly(serviceSrc) : null,
-        }) as React.ReactElement<DocumentProps>,
-      )
+      // Who may receive this receipt. On a TAC invoice the TAC paid, so the
+      // receipt goes to the TAC's own address and NEVER to the injured client
+      // on contact_id — they paid nothing, and the receipt carries their claim
+      // number. A misconfigured TAC address blocks the send; it never falls
+      // back to the client (receipts.ts, SPEC.md §9).
+      const target = resolveReceiptTarget({
+        isTac: invoice.is_tac,
+        contact,
+        tacInvoiceEmail: org?.tac_invoice_email ?? null,
+      })
+      const sendTo = receiptRecipient(target)
 
-      const accessToken = await getGmailAccessToken(profile.org_id, profile.id)
-      const orgEmail = org?.email
-      const fromHeader = org?.name && orgEmail ? `"${org.name.replace(/"/g, '')}" <${orgEmail}>` : (orgEmail ?? '')
-      if (!orgEmail) throw new Error('Organisation email not configured')
+      if (!sendTo) {
+        // 'none' = this contact simply has no email; that was never an error.
+        receiptWarning = target.kind === 'blocked' ? target.reason : null
+      } else {
+        const tacClient = invoice.is_tac ? resolveTacClient(invoice.tac_snapshot, contact) : null
 
-      const subject = defaultReceiptSubject(org?.name ?? 'us', payment.receipt_number)
-      const paidLine = formatCurrencyExact(Number(payment.amount))
-      const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin
-      const shell: EmailShell = {
-        orgName: org?.name ?? 'us', orgEmail, orgPhone: org?.phone ?? null,
-        senderName: profile.full_name ?? org?.name ?? 'us', logoUrl: `${siteUrl}/salt-air-logo.png`,
+        const job = Array.isArray(invoice.jobs) ? invoice.jobs[0] : invoice.jobs
+        const serviceSrc = job?.actual_start ?? job?.scheduled_start
+        const pdfBuffer = await renderToBuffer(
+          React.createElement(ReceiptPDF, {
+            payment, invoice: { invoice_number: invoice.invoice_number, total: Number(invoice.total) },
+            org: org ?? { name: 'Us', abn: null, phone: null, email: null, address: null },
+            contact, balanceRemaining,
+            serviceDate: serviceSrc ? melbourneDateOnly(serviceSrc) : null,
+            tac: tacClient
+              ? {
+                  clientName: tacClient.name,
+                  claimNumber: tacClient.claim_number,
+                  purchaseOrder: invoice.tac_purchase_order ?? null,
+                }
+              : null,
+          }) as React.ReactElement<DocumentProps>,
+        )
+
+        const accessToken = await getGmailAccessToken(profile.org_id, profile.id)
+        const orgEmail = org?.email
+        const fromHeader = org?.name && orgEmail ? `"${org.name.replace(/"/g, '')}" <${orgEmail}>` : (orgEmail ?? '')
+        if (!orgEmail) throw new Error('Organisation email not configured')
+
+        const paidLine = formatCurrencyExact(Number(payment.amount))
+        const subject = tacClient
+          ? defaultTacReceiptSubject(org?.name ?? 'us', payment.receipt_number, tacClient.claim_number)
+          : defaultReceiptSubject(org?.name ?? 'us', payment.receipt_number)
+        const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? new URL(req.url).origin
+        const shell: EmailShell = {
+          orgName: org?.name ?? 'us', orgEmail, orgPhone: org?.phone ?? null,
+          senderName: profile.full_name ?? org?.name ?? 'us', logoUrl: `${siteUrl}/salt-air-logo.png`,
+        }
+        const message = receiptMessage || (tacClient
+          ? defaultTacReceiptMessage({
+              paidLine, invoiceNumber: invoice.invoice_number,
+              clientName: tacClient.name, claimNumber: tacClient.claim_number,
+            })
+          : defaultReceiptMessage({
+              firstName: contact?.first_name?.trim(), paidLine, invoiceNumber: invoice.invoice_number,
+            }))
+        const balanceHtml = balanceRemaining > 0
+          ? `<p>Remaining balance: <strong>${formatCurrencyExact(balanceRemaining)}</strong>.</p>`
+          : '<p>This invoice is now paid in full.</p>'
+        const balanceText = balanceRemaining > 0
+          ? `Remaining balance: ${formatCurrencyExact(balanceRemaining)}.`
+          : 'This invoice is now paid in full.'
+        shell.signatureHtml = await resolveSenderSignatureHtml(supabase, profile.id, profile.org_id, accessToken, {
+          name: org?.name ?? null, phone: org?.phone ?? null, email: orgEmail, logoUrl: shell.logoUrl,
+        })
+        // Review CTA on the receipt — direct link if the org set one, else a
+        // Google search for the business (lands on their listing to review).
+        // Never on a TAC receipt: the insurer is not a customer to ask.
+        const orgWithReview = org as (typeof org & { review_url?: string | null }) | null
+        const reviewUrl = tacClient
+          ? null
+          : orgWithReview?.review_url
+            || (org?.name ? `https://www.google.com/search?q=${encodeURIComponent(org.name + ' reviews')}` : null)
+        const { html, text } = buildReceiptEmail({ message, shell, balanceHtml, balanceText, reviewUrl })
+
+        await sendEmailViaGmail(accessToken, fromHeader, sendTo, subject, html, text, [
+          { filename: `${payment.receipt_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' },
+        ])
+        receiptSentTo = sendTo
       }
-      const message = receiptMessage || defaultReceiptMessage({
-        firstName: contact.first_name?.trim(), paidLine, invoiceNumber: invoice.invoice_number,
-      })
-      const balanceHtml = balanceRemaining > 0
-        ? `<p>Remaining balance: <strong>${formatCurrencyExact(balanceRemaining)}</strong>.</p>`
-        : '<p>This invoice is now paid in full.</p>'
-      const balanceText = balanceRemaining > 0
-        ? `Remaining balance: ${formatCurrencyExact(balanceRemaining)}.`
-        : 'This invoice is now paid in full.'
-      shell.signatureHtml = await resolveSenderSignatureHtml(supabase, profile.id, profile.org_id, accessToken, {
-        name: org?.name ?? null, phone: org?.phone ?? null, email: orgEmail, logoUrl: shell.logoUrl,
-      })
-      // Review CTA on the receipt — direct link if the org set one, else a
-      // Google search for the business (lands on their listing to review).
-      const orgWithReview = org as (typeof org & { review_url?: string | null }) | null
-      const reviewUrl = orgWithReview?.review_url
-        || (org?.name ? `https://www.google.com/search?q=${encodeURIComponent(org.name + ' reviews')}` : null)
-      const { html, text } = buildReceiptEmail({ message, shell, balanceHtml, balanceText, reviewUrl })
-
-      await sendEmailViaGmail(accessToken, fromHeader, contact.email, subject, html, text, [
-        { filename: `${payment.receipt_number}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' },
-      ])
     } catch (err) {
       await captureError(err, {
         source: SOURCE, level: 'warning', orgId: profile.org_id, userId: profile.id,
@@ -236,5 +279,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     status: fullyPaid ? 'paid' : 'partial',
     balance_remaining: balanceRemaining,
     receipt_warning: receiptWarning,
+    receipt_sent_to: receiptSentTo,
   })
 }

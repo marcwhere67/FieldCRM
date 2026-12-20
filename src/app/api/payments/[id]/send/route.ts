@@ -12,8 +12,11 @@ import { formatCurrencyExact, melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
 import { formatZodError, jsonError } from '@/lib/http'
 import {
-  buildReceiptEmail, defaultReceiptMessage, defaultReceiptSubject, type EmailShell,
+  buildReceiptEmail, defaultReceiptMessage, defaultReceiptSubject,
+  defaultTacReceiptMessage, defaultTacReceiptSubject, type EmailShell,
 } from '@/lib/emails/invoice-email'
+import { resolveReceiptTarget, receiptRecipient } from '@/lib/receipts'
+import { resolveTacClient } from '@/lib/tac'
 
 const SOURCE = 'api/payments/[id]/send'
 
@@ -41,24 +44,40 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const { data: payment } = await supabase
     .from('payments')
-    .select('id, org_id, invoice_id, receipt_number, amount, method, recorded_at, reference, contacts!payments_contact_id_fkey(first_name, last_name, email, phone, address_line1, suburb, state, postcode)')
+    .select('id, org_id, invoice_id, receipt_number, amount, method, recorded_at, reference, contacts!payments_contact_id_fkey(first_name, last_name, email, invoice_email, cc_email, phone, address_line1, suburb, state, postcode, tac_claim_number, date_of_birth, tac_date_of_accident)')
     .eq('id', id)
     .eq('org_id', profile.org_id)
     .single()
   if (!payment || !payment.invoice_id) return NextResponse.json({ error: 'Payment not found' }, { status: 404 })
 
   const contact = Array.isArray(payment.contacts) ? payment.contacts[0] : payment.contacts
-  if (!contact?.email) return NextResponse.json({ error: 'Contact has no email address' }, { status: 400 })
 
   const [{ data: invoice }, { data: org }, { data: allPayments }] = await Promise.all([
     supabase.from('invoices')
-      .select('invoice_number, total, deposit_credit, jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
+      .select('invoice_number, total, deposit_credit, is_tac, tac_purchase_order, tac_snapshot, jobs!invoices_job_id_fkey(scheduled_start, actual_start)')
       .eq('id', payment.invoice_id).single(),
     supabase.from('organisations')
-      .select('name, abn, phone, email, address').eq('id', profile.org_id).single(),
+      .select('name, abn, phone, email, address, tac_invoice_email').eq('id', profile.org_id).single(),
     supabase.from('payments').select('amount').eq('invoice_id', payment.invoice_id),
   ])
   if (!invoice) return NextResponse.json({ error: 'Invoice not found' }, { status: 404 })
+
+  // Where this receipt is allowed to go. A TAC receipt goes to the TAC and
+  // never to the client on contact_id, so the old "contact has no email"
+  // rejection can't gate it — TAC clients often have no email at all
+  // (receipts.ts, SPEC.md §9).
+  const target = resolveReceiptTarget({
+    isTac: invoice.is_tac,
+    contact,
+    tacInvoiceEmail: org?.tac_invoice_email ?? null,
+  })
+  const sendTo = receiptRecipient(target)
+  if (!sendTo) {
+    return NextResponse.json({
+      error: target.kind === 'blocked' ? target.reason : 'Contact has no email address',
+    }, { status: 400 })
+  }
+  const tacClient = invoice.is_tac ? resolveTacClient(invoice.tac_snapshot, contact) : null
 
   const orgEmail = org?.email
   if (!orgEmail) {
@@ -81,6 +100,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         contact,
         balanceRemaining,
         serviceDate: serviceSrc ? melbourneDateOnly(serviceSrc) : null,
+        tac: tacClient
+          ? {
+              clientName: tacClient.name,
+              claimNumber: tacClient.claim_number,
+              purchaseOrder: invoice.tac_purchase_order ?? null,
+            }
+          : null,
       }) as React.ReactElement<DocumentProps>,
     )
 
@@ -111,10 +137,17 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return jsonError(errMessage, 400)
     }
     const paidLine = formatCurrencyExact(Number(payment.amount))
-    const message = parsedBody.data.message?.trim() || defaultReceiptMessage({
-      firstName: contact.first_name?.trim(), paidLine, invoiceNumber: invoice.invoice_number,
-    })
-    const subject = defaultReceiptSubject(org?.name ?? 'us', payment.receipt_number ?? '')
+    const message = parsedBody.data.message?.trim() || (tacClient
+      ? defaultTacReceiptMessage({
+          paidLine, invoiceNumber: invoice.invoice_number,
+          clientName: tacClient.name, claimNumber: tacClient.claim_number,
+        })
+      : defaultReceiptMessage({
+          firstName: contact?.first_name?.trim(), paidLine, invoiceNumber: invoice.invoice_number,
+        }))
+    const subject = tacClient
+      ? defaultTacReceiptSubject(org?.name ?? 'us', payment.receipt_number ?? '', tacClient.claim_number)
+      : defaultReceiptSubject(org?.name ?? 'us', payment.receipt_number ?? '')
     const balanceHtml = balanceRemaining > 0
       ? `<p style="margin:0 0 16px;">Remaining balance: <strong>${formatCurrencyExact(balanceRemaining)}</strong>.</p>`
       : '<p style="margin:0 0 16px;color:#76A58F;font-weight:700;">This invoice is now paid in full.</p>'
@@ -123,7 +156,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       : 'This invoice is now paid in full.'
     const { html, text } = buildReceiptEmail({ message, shell, balanceHtml, balanceText })
 
-    await sendEmailViaGmail(accessToken, fromHeader, contact.email, subject, html, text, [
+    await sendEmailViaGmail(accessToken, fromHeader, sendTo, subject, html, text, [
       { filename: `${payment.receipt_number ?? 'receipt'}.pdf`, content: Buffer.from(pdfBuffer), mimeType: 'application/pdf' },
     ])
   } catch (err) {
@@ -134,5 +167,5 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ sent: false, error: err instanceof Error ? err.message : 'Failed to send receipt' }, { status: 502 })
   }
 
-  return NextResponse.json({ sent: true })
+  return NextResponse.json({ sent: true, sent_to: sendTo })
 }
