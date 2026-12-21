@@ -261,6 +261,9 @@ Owed on top of this:
 - 🟢 Fixed during the app check: lines loaded from saved defaults carried no `subtotal`, so
   the editor showed $0.00 and the invoice total summed to zero until a field was touched.
   Subtotals are now derived (`withSubtotals`), never trusted from storage.
+- 🟢 **Write-back deployed 2026-12-21** (commit `1e64394`, Ready in 1m 24s): an invoice now
+  teaches that client's defaults, behind an on-by-default tickbox. `is_tac_default` is never
+  written back.
 - 🟢 **Deployed 2026-12-21** (commit `711b015`). The first build failed on an unrelated
   Turbopack/`next/font/google` cache fault; a redeploy without the build cache succeeded.
   Confirmed live: `/api/contacts/<id>/billing-defaults` answers 401 rather than 404.
