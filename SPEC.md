@@ -173,3 +173,95 @@ since an insurer is not a customer to ask for a Google review.
 
 **Extensibility.** `is_tac` is deliberately a boolean, not a payer enum. A second insurer
 (WorkSafe, NDIS) is a schema change at that time, not speculative generality now.
+
+---
+
+## 10. Invoicing ergonomics — billing defaults, line structure, draft lifecycle
+
+Seven changes requested 2026-12-21, all inside the invoice editor and its documents.
+Nothing here alters the numbering contract (§ gapless numbering) or the TAC party model
+(§9): a TAC invoice is still addressed to the insurer, the client is still `contact_id`,
+and a sent invoice still prints from its frozen `tac_snapshot`.
+
+**A. Billing defaults live on the contact, not on history.** Edited on the contact's
+Invoices tab (`BillingDefaultsPanel`), which uses the invoice line editor itself rather than
+a reduced copy, so what is saved looks exactly like what appears on the invoice. Re-keying a regular client's
+clean type, price and TAC item number on every invoice is the complaint. The fix is a
+saved default, not a guess from the last document — a one-off job must never silently
+reappear priced as the standing arrangement.
+
+- `contact_billing_defaults` (new): `contact_id`, `is_tac_default boolean`, `lines jsonb`
+  (an ordered array of the same line shape the editor uses — item, detail, qty,
+  unit_price, tax_rate, and for TAC `tac_code`), `updated_at`. One row per contact,
+  nullable throughout; a contact with no row behaves exactly as today.
+- Edited on the contact record, under Billing, beside the existing `invoice_email` /
+  `cc_email` overrides — the same idea, so the same place.
+- **New invoice** for a contact that has defaults: the bill-to switch is set from
+  `is_tac_default` and the line grid is pre-filled from `lines`. Every field stays
+  editable; the defaults are a starting point, never a lock.
+- **Job → invoice conversion** reads the same row, which is what fixes (G): a TAC client's
+  converted invoice arrives already flagged `is_tac`, so the send button reads
+  "Send to TAC" and routes to `organisations.tac_invoice_email` instead of defaulting to
+  the client. The bill-to switch remains visible and flippable on the draft, so a TAC
+  client's private-pay job can still be billed to them directly.
+- Saving defaults never touches an existing invoice. Defaults are read at creation only.
+
+**B. Line items become item + detail.** `line_items[]` gains `item text` (short, the thing
+sold) alongside the existing `description`, which is demoted to the optional detail line.
+Documents print the item in **bold on its own line** with the detail beneath it in the muted
+body size — invoice PDF, TAC PDF, the invoice detail page and the client portal. The split
+itself is one function, `lineItemParts` in `src/lib/line-item.ts`, which every surface calls
+instead of deciding for itself. The invoice email renders no line table (it carries the PDF),
+so there is nothing to change there. The quote PDF has always printed a bold title with the
+scope beneath, split on a line break; it now reads that from the same function, so quote and
+invoice cannot drift apart.
+
+The quote **calculator** still writes its title and scope joined by a line break into
+`description`. That renders identically through `lineItemParts`, so it is left as it is;
+moving it to the two fields means changing the shape passed through the URL to the quote
+builder, which is its own change.
+
+Migration: for every existing line, the first sentence or first line break of
+`description` becomes `item` and the remainder becomes the detail; a one-line description
+becomes the item with no detail. The editor stops title-casing or capitalising what is
+typed — the value is stored and printed verbatim.
+
+**C. The Hours field follows the LINE, not the item number.** Revised 2026-12-21 against
+the real invoice history: every TAC line Salt Air has ever raised carries the same item
+number, **DS0018** — hourly home services (3 hrs at $47.38) and per-job window cleaning
+($300, fly screens at $7 × 7) alike. So the code cannot decide the measure. Marking DS0018
+hourly leaves an Hours box on a window clean; marking it per-unit strips the Hours figure
+TAC wants on home services.
+
+Each TAC line therefore carries an optional `tac_unit` (`hours | qty`), set by a **By the
+hour / Per job** toggle on the line. Precedence: the line's own `tac_unit`, else the
+`tac_items.unit` for its code, else **hourly** — the common case, and the safer default,
+since a stray Hours box is a nuisance where a missing one loses a figure. Switching a line
+to Per job removes the Hours input (absent, not merely blank), clears `duration_hours`, and
+carries the quantity into `qty` so the TAC PDF's measure column still prints. Picking a code
+the catalogue knows sets the toggle's starting position, unless the line was already
+switched by hand.
+
+Picking a code fills **blanks only** — the item wording and the rate are left alone if the
+line already has them. With one item number covering several jobs, typing DS0018 on a $300
+window clean must not overwrite it with the catalogue's hourly $47.38. Clearing the field
+first pulls the catalogue value in.
+
+**D. Drafts are deletable.** An unsent draft can be deleted from the invoice list and from
+the invoice detail page. Deletion is permitted only while `status = 'draft'` and
+`sent_at IS NULL`, and it is a real delete, not a void. No number is released, because a
+draft holds none: `assign_invoice_number()` returns early for `status = 'draft'` and
+`finalize_invoice_number()` draws the number at send. Anything already numbered — a sent
+invoice, or a deposit invoice inserted as `sent` — is **not** deletable and remains
+void-only, which is what keeps the sequence gapless. A delete asks for confirmation naming
+the client and amount. **No audit entry is written: this schema has no `audit_log` table**,
+despite §4 listing one — building it is its own change, and the delete is manager-only and
+confirmed. Deleting a draft converted from a job also unlinks the job and returns it to
+`completed`, so the work is invoiceable again rather than stranded.
+
+**E. The mobile editor is laid out, not wrapped.** On narrow screens each line is a stacked
+card with full-width labelled fields rather than a squeezed desktop grid: item, detail,
+then qty / price / total on one row of equal thirds, then the TAC row — item no., date of
+service, and hours only when § C allows it — each full width. No input narrower than its
+own content, and the row's total right-aligned under the fields it sums. Verified at
+375 px.

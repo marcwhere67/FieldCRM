@@ -2,10 +2,12 @@ import { NextResponse } from 'next/server'
 import { requireRole, jsonError, friendlyDbError, MANAGER_ROLES } from '@/lib/http'
 import { melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
+import { loadBillingDefaults } from '@/lib/billing-defaults'
 
 const SOURCE = 'api/jobs/[jobId]/invoice'
 
 interface LineItem {
+  item?: string
   description: string
   quantity: number
   unit_price: number
@@ -33,7 +35,14 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
     return NextResponse.json({ error: 'This job already has an invoice', id: job.invoice_id }, { status: 409 })
   }
 
-  // Build line items: prefer the linked quote's items, then job materials, else a single line from the title.
+  // The client's saved billing defaults (SPEC §10 A). Read before the lines are
+  // built, because `is_tac_default` decides who this invoice is addressed to —
+  // without it a TAC client's converted job produces an invoice pointed at the
+  // injured person (SPEC §9).
+  const defaults = await loadBillingDefaults(supabase, profile.org_id, job.contact_id)
+
+  // Build line items: prefer the linked quote's items, then job materials, then
+  // the client's saved defaults, else a single line from the title.
   let lineItems: LineItem[] = []
 
   if (job.quote_id) {
@@ -59,8 +68,12 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
     }))
   }
 
+  if (lineItems.length === 0 && defaults.lines.length > 0) {
+    lineItems = defaults.lines as LineItem[]
+  }
+
   if (lineItems.length === 0) {
-    lineItems = [{ description: job.title, quantity: 1, unit_price: 0, tax_rate: 10, subtotal: 0 }]
+    lineItems = [{ item: job.title, description: '', quantity: 1, unit_price: 0, tax_rate: 10, subtotal: 0 }]
   }
 
   const { data: org } = await supabase
@@ -80,6 +93,9 @@ export async function POST(_req: Request, { params }: { params: Promise<{ jobId:
       invoice_type: 'standard',
       line_items: lineItems,
       due_date: dueDate,
+      // Flippable on the draft afterwards: a TAC client's private-pay job can
+      // still be billed to them directly (SPEC §10 A).
+      is_tac: defaults.is_tac_default,
     })
     .select('id')
     .single()

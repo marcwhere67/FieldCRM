@@ -3,6 +3,7 @@ import path from 'path'
 import { registerPdfFonts, SERIF } from './fonts'
 import { stripDocYear } from '../format'
 import { resolveServiceAddress, type ServiceAddress } from '../address'
+import { lineItemParts } from '@/lib/line-item'
 
 registerPdfFonts()
 
@@ -127,6 +128,11 @@ const styles = StyleSheet.create({
     color: '#334155',
   },
   colDesc: { flex: 4 },
+  // SPEC §10 B: the item reads as the title of the row, the detail as a
+  // secondary line beneath it, so a long description no longer competes with
+  // the thing actually sold.
+  cellItem: { fontSize: 10, color: '#1e293b', fontWeight: 'bold' },
+  cellDetail: { fontSize: 9, color: '#64748b', marginTop: 2, lineHeight: 1.35 },
   colTotal: { flex: 1.5, textAlign: 'right' },
   totalsSection: {
     alignItems: 'flex-end',
@@ -269,6 +275,8 @@ function formatDate(s: string | null | undefined) {
 }
 
 interface LineItem {
+  /** Short title, printed bold (SPEC §10 B). */
+  item?: string | null
   description: string
   quantity: number
   unit_price: number
@@ -367,15 +375,21 @@ export function InvoicePDF({ invoice, org, contact }: Props) {
         {/* Line items */}
         <View style={styles.section}>
           <View style={styles.tableHeader}>
-            <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
+            <Text style={[styles.tableHeaderText, styles.colDesc]}>Item</Text>
             <Text style={[styles.tableHeaderText, styles.colTotal]}>Price</Text>
           </View>
-          {invoice.line_items.map((item, i) => (
-            <View key={i} style={styles.tableRow}>
-              <Text style={[styles.tableCell, styles.colDesc]}>{item.description}</Text>
-              <Text style={[styles.tableCell, styles.colTotal]}>{formatCurrency(item.subtotal)}</Text>
-            </View>
-          ))}
+          {invoice.line_items.map((line, i) => {
+            const { item, detail } = lineItemParts(line)
+            return (
+              <View key={i} style={styles.tableRow}>
+                <View style={styles.colDesc}>
+                  <Text style={styles.cellItem}>{item}</Text>
+                  {detail && <Text style={styles.cellDetail}>{detail}</Text>}
+                </View>
+                <Text style={[styles.tableCell, styles.colTotal]}>{formatCurrency(line.subtotal)}</Text>
+              </View>
+            )
+          })}
         </View>
 
         {/* Totals */}

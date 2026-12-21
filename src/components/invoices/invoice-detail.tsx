@@ -13,6 +13,7 @@ import { EditInvoiceModal } from '@/components/invoices/edit-invoice-modal'
 import { ShareDocButton } from '@/components/ui/share-doc-button'
 import { defaultReceiptMessage, defaultTacReceiptMessage } from '@/lib/emails/invoice-email'
 import { resolveServiceAddress, type ServiceAddress } from '@/lib/address'
+import { lineItemParts } from '@/lib/line-item'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuSeparator, DropdownMenuTrigger
@@ -33,7 +34,7 @@ const STATUS_STYLE: Record<string, { bg: string; color: string; border: string }
 }
 
 interface LineItem {
-  description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number
+  item?: string; description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number
   // TAC-only (SPEC §9).
   tac_code?: string; service_date?: string; duration_hours?: number; qty?: number
 }
@@ -204,13 +205,44 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
     })
   }
 
+  // (SPEC §10 A / §9) A draft for a client whose work the TAC pays, raised
+  // before the bill-to was set — from a converted job, say. Flipping it here
+  // means the send goes to the insurer rather than to the injured client, and
+  // saves opening the editor just to tick one box.
+  async function billToTac() {
+    if (!(await confirmDialog({
+      message: 'Bill this invoice to the TAC instead of the client? It will be sent to the TAC on their template.',
+      confirmText: 'Bill to TAC',
+    }))) return
+    startTransition(async () => {
+      const res = await fetch(`/api/invoices/${invoice.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ line_items: invoice.line_items, is_tac: true }),
+      })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) { toast.error(data?.error ?? 'Could not switch this invoice to TAC'); return }
+      toast.success('Invoice is now billed to the TAC')
+      router.refresh()
+    })
+  }
+
   async function deleteInvoice() {
     if (!canDelete) { toast.error('Numbered invoices can’t be deleted — void it instead'); return }
-    if (!(await confirmDialog({ message: 'Delete this invoice? This cannot be undone.', danger: true, confirmText: 'Delete' }))) return
+    const who = contact ? `${contact.first_name} ${contact.last_name}`.trim() : 'this client'
+    if (!(await confirmDialog({
+      message: `Delete this draft invoice for ${who} (${formatCurrencyExact(invoice.total)})? This cannot be undone.`,
+      danger: true,
+      confirmText: 'Delete draft',
+    }))) return
     startTransition(async () => {
-      const { error } = await supabase.from('invoices').delete().eq('id', invoice.id)
-      if (error) { toast.error('Failed to delete'); return }
-      toast.success('Invoice deleted'); router.push('/invoices')
+      // Via the API, not a direct table delete: a draft converted from a job is
+      // still referenced by jobs.invoice_id (RESTRICT), so the route unlinks the
+      // job — handing it back as invoiceable — before deleting (SPEC §10 D).
+      const res = await fetch(`/api/invoices/${invoice.id}`, { method: 'DELETE' })
+      const data = await res.json().catch(() => null)
+      if (!res.ok) { toast.error(data?.error ?? 'Failed to delete'); return }
+      toast.success('Draft invoice deleted'); router.push('/invoices')
     })
   }
 
@@ -357,6 +389,26 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
           </div>
         </div>
 
+        {/* A TAC client's invoice that is still addressed to the client. Shown
+            only while it is an unsent draft, because after a send the document
+            has already gone and the bill-to is part of the record. */}
+        {!invoice.is_tac && invoice.status === 'draft' && !invoice.sent_at && contact?.tac_claim_number && (
+          <div style={{ borderBottom: `1px solid ${C.border}`, padding: '14px 24px', backgroundColor: '#F3F7F5', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
+            <p style={{ color: '#4A5A65', fontSize: 12, lineHeight: 1.5 }}>
+              This client has a TAC claim on file ({contact.tac_claim_number}), but the invoice is
+              addressed to them. Billing it to the TAC sends it to the insurer instead.
+            </p>
+            <button
+              type="button"
+              onClick={billToTac}
+              disabled={isPending}
+              style={{ padding: '7px 14px', fontSize: 11, letterSpacing: '0.08em', textTransform: 'uppercase', backgroundColor: C.navy, color: '#fff', border: 'none', cursor: 'pointer', flexShrink: 0 }}
+            >
+              Bill to TAC
+            </button>
+          </div>
+        )}
+
         {/* Dates */}
         <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }} className="grid grid-cols-1 sm:grid-cols-3 gap-6">
           <div>
@@ -433,24 +485,28 @@ export function InvoiceDetail({ invoice, org, orgId, depositInvoice, payments = 
         {/* Line items */}
         <div style={{ borderBottom: `1px solid ${C.border}`, padding: '20px 24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', paddingBottom: 10, borderBottom: `1px solid ${C.border}`, color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase' }}>
-            <span>Description</span><span>Amount</span>
+            <span>Item</span><span>Amount</span>
           </div>
-          {(invoice.line_items ?? []).map((item, i) => (
-            <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, padding: '10px 0', borderBottom: `1px solid ${C.subtle}` }}>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <p style={{ color: '#4A5A65', fontSize: 13, lineHeight: 1.45 }}>{item.description}</p>
-                <p style={{ color: C.muted, fontSize: 11, marginTop: 3 }}>{item.quantity} × {formatCurrencyExact(item.unit_price)}</p>
-                {invoice.is_tac && (
-                  <p style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
-                    {item.tac_code ? `Item ${item.tac_code}` : <span style={{ color: '#b45309' }}>No item no.</span>}
-                    {item.service_date ? ` · ${formatDate(item.service_date)}` : ''}
-                    {item.duration_hours ? ` · ${item.duration_hours} hr${item.duration_hours === 1 ? '' : 's'}` : ''}
-                  </p>
-                )}
+          {(invoice.line_items ?? []).map((line, i) => {
+            const { item, detail } = lineItemParts(line)
+            return (
+              <div key={i} style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 16, padding: '10px 0', borderBottom: `1px solid ${C.subtle}` }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <p style={{ color: C.navy, fontSize: 13, fontWeight: 600, lineHeight: 1.45 }}>{item}</p>
+                  {detail && <p style={{ color: '#4A5A65', fontSize: 12, lineHeight: 1.45, marginTop: 2 }}>{detail}</p>}
+                  <p style={{ color: C.muted, fontSize: 11, marginTop: 3 }}>{line.quantity} × {formatCurrencyExact(line.unit_price)}</p>
+                  {invoice.is_tac && (
+                    <p style={{ color: C.muted, fontSize: 11, marginTop: 2 }}>
+                      {line.tac_code ? `Item ${line.tac_code}` : <span style={{ color: '#b45309' }}>No item no.</span>}
+                      {line.service_date ? ` · ${formatDate(line.service_date)}` : ''}
+                      {line.duration_hours ? ` · ${line.duration_hours} hr${line.duration_hours === 1 ? '' : 's'}` : ''}
+                    </p>
+                  )}
+                </div>
+                <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 15, whiteSpace: 'nowrap' }}>{formatCurrencyExact(line.subtotal)}</p>
               </div>
-              <p style={{ fontFamily: C.serif, color: C.navy, fontSize: 15, whiteSpace: 'nowrap' }}>{formatCurrencyExact(item.subtotal)}</p>
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         {/* Totals */}

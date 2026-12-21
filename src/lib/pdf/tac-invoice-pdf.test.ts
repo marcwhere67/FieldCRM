@@ -8,7 +8,7 @@ describe('computeTacLine', () => {
       description: 'Household help', duration_hours: 2.5, quantity: 2.5, unit_price: 68.5,
     })
     expect(r).toMatchObject({
-      code: 'HH01', date: '1 Dec 2026', description: 'Household help', measure: '2.5 hrs',
+      code: 'HH01', date: '1 Dec 2026', item: 'Household help', detail: null, measure: '2.5 hrs',
     })
     expect(r.fee).toBe(171.25)
   })

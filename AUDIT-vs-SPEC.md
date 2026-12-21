@@ -233,3 +233,37 @@ validator, RLS coverage). No UI, no PDF template, no reminder exclusion in code 
 - No Stripe: bank transfer only until a tenant asks. Remove the remaining 8 dead refs.
 - Leaflet/OSM instead of Google Maps: zero API cost; revisit when travel-time routing is built.
 - Salt Air is not GST-registered (tax=0), so GST work is future-proofing, not current billing.
+
+---
+
+## G. SPEC §10 — invoicing ergonomics (added 2026-12-21)
+
+| § | Change | State |
+|---|--------|-------|
+| 10 A | Per-contact billing defaults (`contact_billing_defaults`), read by the new-invoice modal, job → invoice and complete-and-invoice | 🟢 built |
+| 10 B | `line_items.item` + detail, rendered by `lineItemParts` on the invoice PDF, TAC PDF, detail page, portal and quote PDF | 🟢 built |
+| 10 C | Hours field follows a per-line By the hour / Per job toggle | 🟢 built (rule revised 2026-12-21) |
+| 10 D | Draft invoices deletable from the list and the detail page | 🟢 built |
+| 10 E | Stacked mobile line editor, one shared `InvoiceLinesEditor` | 🟢 built |
+
+Owed on top of this:
+- 🟢 **Migration run against production 2026-12-21**, no errors. Verified from the live
+  database: 20 billing-default rows (one per contact with a turnover rate), 1 flagged as a
+  TAC client (Anthony Wake), 0 untitled lines across 148 invoice and 61 quote lines, 0
+  malformed line items, and RLS blocking anonymous reads. The billing panel renders for a
+  manager in the app, which is the proof the SELECT policy exists.
+- 🟢 **Checked in the running app** (local dev, 2026-12-21): billing panel, new-invoice
+  prefill with the bill-to tick carried over, and the stacked line editor at 375px.
+- 🟢 §10 C reworked after reading the live data: `tac_items` was empty, and all four TAC
+  invoices use one code (DS0018) for both hourly and per-job work, so the code-driven rule
+  could never have been right. Hours is now a per-line toggle defaulting to hourly, and
+  DS0018 has been added to the catalogue (hourly, $47.38, GST-free).
+- 🟢 Fixed during the app check: lines loaded from saved defaults carried no `subtotal`, so
+  the editor showed $0.00 and the invoice total summed to zero until a field was touched.
+  Subtotals are now derived (`withSubtotals`), never trusted from storage.
+- 🔴 **Not deployed.** Production still runs the old code against the new schema, which is
+  safe (every renderer falls back to `description`) but means none of this is live for Marc.
+- 🟡 Deleting a draft writes no audit entry — see P3-14, which owes the `audit_log` table.
+- 🟡 The quote calculator still joins title and scope with a line break into `description`
+  rather than writing the two fields; it renders identically, but new quote data stays in
+  the older shape until the quote builder's URL payload is changed with it.

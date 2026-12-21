@@ -110,6 +110,9 @@ export interface Service {
 
 export interface LineItem {
   service_id?: string
+  /** Short title, printed bold on its own line (SPEC §10 B). */
+  item?: string
+  /** Detail line beneath the item. Pre-§10 rows hold the whole text here. */
   description: string
   quantity: number
   unit_price: number
@@ -117,6 +120,12 @@ export interface LineItem {
   subtotal: number
   /** TAC or MBS item number (SPEC §9). Present only on TAC invoice lines. */
   tac_code?: string
+  /**
+   * How this TAC line is measured (SPEC §10 C). Set per line, not per code,
+   * because one item number is used for both hourly and per-job work.
+   * Absent means hourly, which is the common case.
+   */
+  tac_unit?: 'hours' | 'qty'
   /** TAC "duration of service (in hours)" — used when the item's unit is `hours`. */
   duration_hours?: number
   /** TAC "quantity of service" — used when the item's unit is `qty`. */

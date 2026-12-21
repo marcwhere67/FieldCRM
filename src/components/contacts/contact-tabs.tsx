@@ -7,6 +7,7 @@ import { formatCurrency, formatDate, formatDateTime } from '@/lib/format'
 import { Briefcase, FileText, Receipt, MessageSquare, StickyNote, Activity, MapPin, Phone, Mail, Building, Folder, Send, Pencil } from 'lucide-react'
 import { ContactDocuments, type ClientDocument } from './contact-documents'
 import { SendEmailModal, type EmailDraft } from '@/components/emails/send-email-modal'
+import { BillingDefaultsPanel } from './billing-defaults-panel'
 
 const STATUS_BADGE: Record<string, { bg: string; color: string; border: string }> = {
   draft:       { bg: 'rgba(44,62,80,0.06)',    color: '#4A5A65', border: 'rgba(44,62,80,0.15)' },
@@ -55,6 +56,8 @@ interface Props {
   conversations: { id: string; channel: string; status: string; last_message_at: string | null; unread_count: number }[]
   documents: ClientDocument[]
   properties: { id: string; label: string | null; address_line1: string; suburb: string; state: string; postcode: string; access_notes: string | null }[]
+  /** Billing defaults carry prices, so only managers/admins may change them. */
+  canEditBilling: boolean
 }
 
 function StatusBadge({ status }: { status: string }) {
@@ -64,7 +67,7 @@ function StatusBadge({ status }: { status: string }) {
   )
 }
 
-export function ContactTabs({ contact, jobs, quotes, invoices, conversations, documents, properties }: Props) {
+export function ContactTabs({ contact, jobs, quotes, invoices, conversations, documents, properties, canEditBilling }: Props) {
   const searchParams = useSearchParams()
   const initialTab = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState(TABS.some(t => t.id === initialTab) ? initialTab! : 'overview')
@@ -326,6 +329,10 @@ export function ContactTabs({ contact, jobs, quotes, invoices, conversations, do
 
         {activeTab === 'invoices' && (
           <div className="space-y-1">
+            {/* The defaults this client's next invoice starts from (SPEC §10 A).
+                Here rather than in the edit-contact modal because it is billing,
+                not contact detail, and it is read right where invoices are. */}
+            <BillingDefaultsPanel contactId={contact.id} canEdit={canEditBilling} />
             <p style={{ color: '#74808B', fontSize: 9, letterSpacing: '0.2em', textTransform: 'uppercase', marginBottom: 12 }}>Invoices ({invoices.length})</p>
             {invoices.length === 0
               ? <p style={{ color: '#74808B', fontSize: 13, padding: '2rem 0' }}>No invoices yet</p>

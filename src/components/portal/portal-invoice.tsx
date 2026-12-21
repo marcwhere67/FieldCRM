@@ -3,8 +3,9 @@
 import Link from 'next/link'
 import { ChevronLeft, ExternalLink, Download } from 'lucide-react'
 import { formatDate, formatCurrencyExact } from '@/lib/format'
+import { lineItemParts } from '@/lib/line-item'
 
-interface LineItem { description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
+interface LineItem { item?: string | null; description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
 interface Invoice {
   id: string; invoice_number: string; status: string; line_items: LineItem[]
   subtotal: number; tax: number; total: number; due_date: string | null
@@ -83,18 +84,24 @@ export function PortalInvoice({ invoice, orgName }: Props) {
           </div>
           <div>
             <div style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 8, padding: '8px 16px', borderBottom: `1px solid ${C.border}` }}>
-              {['Description','Qty','Price','Total'].map((h, i) => (
+              {['Item','Qty','Price','Total'].map((h, i) => (
                 <div key={h} style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', textAlign: i > 0 ? 'right' : 'left' }}>{h}</div>
               ))}
             </div>
-            {invoice.line_items.map((item, i) => (
-              <div key={i} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 8, padding: '10px 16px', borderBottom: i < invoice.line_items.length - 1 ? `1px solid ${C.border}` : 'none', backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8' }}>
-                <div style={{ color: C.fg, fontSize: 13 }}>{item.description}</div>
-                <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{item.quantity}</div>
-                <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{formatCurrencyExact(item.unit_price)}</div>
-                <div style={{ color: C.fg, fontSize: 13, textAlign: 'right', fontWeight: 500 }}>{formatCurrencyExact(item.subtotal)}</div>
-              </div>
-            ))}
+            {invoice.line_items.map((line, i) => {
+              const { item, detail } = lineItemParts(line)
+              return (
+                <div key={i} style={{ display: 'grid', gridTemplateColumns: '3fr 1fr 1fr 1fr', gap: 8, padding: '10px 16px', borderBottom: i < invoice.line_items.length - 1 ? `1px solid ${C.border}` : 'none', backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8' }}>
+                  <div>
+                    <div style={{ color: C.fg, fontSize: 13, fontWeight: 600 }}>{item}</div>
+                    {detail && <div style={{ color: C.muted, fontSize: 12, marginTop: 2, lineHeight: 1.4 }}>{detail}</div>}
+                  </div>
+                  <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{line.quantity}</div>
+                  <div style={{ color: C.muted, fontSize: 13, textAlign: 'right' }}>{formatCurrencyExact(line.unit_price)}</div>
+                  <div style={{ color: C.fg, fontSize: 13, textAlign: 'right', fontWeight: 500 }}>{formatCurrencyExact(line.subtotal)}</div>
+                </div>
+              )
+            })}
           </div>
           <div style={{ borderTop: `1px solid ${C.border}`, padding: '14px 16px' }} className="space-y-2">
             {/* GST only shown when actually charged — see invoice-pdf.tsx */}

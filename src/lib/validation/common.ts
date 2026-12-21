@@ -128,6 +128,10 @@ export const zAuState = z.enum(AU_STATES, { error: 'Choose an Australian state o
  * trusted there; POs carry their own totals.
  */
 export const zLineItem = z.object({
+  // SPEC §10 B: `item` is the short bold title, `description` the detail line
+  // beneath it. Optional, because an offline client or an unmigrated row still
+  // sends the whole text in `description` — lineItemParts() handles that.
+  item: z.string().trim().max(200).optional(),
   description: z.string().trim().max(500).default(''),
   quantity: zNumericLike.pipe(z.number().finite().min(0)),
   unit_price: zNumericLike.pipe(z.number().finite()),
@@ -136,6 +140,9 @@ export const zLineItem = z.object({
   // Insurer billing — TAC (SPEC §9). Optional everywhere, so non-TAC lines are
   // unaffected; without these keys declared here z.object would strip them.
   tac_code: zShortText(50).optional(),
+  // How the line is measured (SPEC §10 C) — per line, since one TAC item
+  // number can cover both hourly and per-job work.
+  tac_unit: z.enum(['hours', 'qty']).optional(),
   duration_hours: zNumericLike.pipe(z.number().finite().min(0).max(24 * 31)).optional(),
   qty: zNumericLike.pipe(z.number().finite().min(0)).optional(),
   service_date: zDateOnly.optional(),

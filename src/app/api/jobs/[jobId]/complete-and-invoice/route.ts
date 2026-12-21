@@ -10,10 +10,11 @@ import { InvoicePDF } from '@/lib/pdf/invoice-pdf'
 import { formatDate, melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
 import { buildInvoiceEmail, defaultInvoiceMessage, defaultInvoiceSubject, type EmailShell } from '@/lib/emails/invoice-email'
+import { loadBillingDefaults } from '@/lib/billing-defaults'
 
 const SOURCE = 'api/jobs/[jobId]/complete-and-invoice'
 
-interface LineItem { description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
+interface LineItem { item?: string; description: string; quantity: number; unit_price: number; tax_rate: number; subtotal: number }
 
 // Auto-invoices a completed job and emails it immediately — no manual Create
 // Invoice / Send click. Applies to two kinds of job:
@@ -60,7 +61,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ jobId: 
       tax_rate: 10, subtotal: (Number(m.qty) || 1) * (Number(m.unit_price) || 0),
     }))
   }
-  if (lineItems.length === 0) lineItems = [{ description: job.title, quantity: 1, unit_price: 0, tax_rate: 10, subtotal: 0 }]
+  // The client's saved billing defaults (SPEC §10 A) — the last source of
+  // lines, and the source of truth for who the invoice is addressed to.
+  const defaults = await loadBillingDefaults(admin, profile.org_id, job.contact_id)
+  if (lineItems.length === 0 && defaults.lines.length > 0) lineItems = defaults.lines as LineItem[]
+  if (lineItems.length === 0) lineItems = [{ item: job.title, description: '', quantity: 1, unit_price: 0, tax_rate: 10, subtotal: 0 }]
 
   const { data: org } = await admin
     .from('organisations')
@@ -74,6 +79,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ jobId: 
     .insert({
       org_id: profile.org_id, contact_id: job.contact_id, job_id: job.id, quote_id: job.quote_id ?? null,
       status: 'draft', invoice_type: 'standard', line_items: lineItems, due_date: dueDate,
+      is_tac: defaults.is_tac_default,
     })
     .select('id, invoice_number, subtotal, tax, total, deposit_credit')
     .single()
@@ -89,6 +95,19 @@ export async function POST(req: Request, { params }: { params: Promise<{ jobId: 
   const { error: jobErr } = await admin.from('jobs').update({ invoice_id: invoice.id, status: 'invoiced' }).eq('id', job.id)
   if (jobErr) {
     await captureError(jobErr, { source: SOURCE, level: 'error', orgId: profile.org_id, userId: profile.id, context: { jobId: job.id, invoiceId: invoice.id, stage: 'job_link' } })
+  }
+
+  // A TAC client's invoice is never auto-emailed. It goes to the insurer, not
+  // to the injured client (SPEC §9), on the TAC template and only once the
+  // required claim fields check out — so this path stops at a flagged draft and
+  // the send happens from the invoice page, where "Send to TAC" is the button
+  // and the client's details can be reviewed first (SPEC §10 A).
+  if (defaults.is_tac_default) {
+    return NextResponse.json({
+      id: invoice.id,
+      sent: false,
+      warning: 'Invoice created as a TAC draft — open it and send to TAC',
+    })
   }
 
   // Send via the org's connected Gmail (whoever connected it — not necessarily

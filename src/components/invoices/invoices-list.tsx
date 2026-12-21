@@ -6,7 +6,9 @@ import Link from 'next/link'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { documentSiteLine, type ServiceAddress } from '@/lib/address'
 import { formatCurrencyExact, formatDate } from '@/lib/format'
-import { FileText, ChevronRight, Plus } from 'lucide-react'
+import { FileText, ChevronRight, Plus, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { confirmDialog } from '@/components/ui/confirm-dialog'
 import { NewInvoiceModal } from './new-invoice-modal'
 
 const STATUS_STYLE: Record<string, { bg: string; color: string; border: string; dot: string }> = {
@@ -67,6 +69,26 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
 
   function displayStatus(inv: Invoice): string {
     return inv.is_overdue ? 'overdue' : inv.status
+  }
+
+  // Deleting a draft from the list itself (SPEC §10 D) — the common case is a
+  // draft raised by mistake, and making someone open it first to get rid of it
+  // was the complaint. Only unsent, unnumbered drafts offer this; the route
+  // enforces the same rule and unlinks any job before deleting.
+  async function deleteDraft(inv: Invoice) {
+    const contact = getContact(inv)
+    const who = contact ? `${contact.first_name} ${contact.last_name}`.trim() : 'this client'
+    if (!(await confirmDialog({
+      message: `Delete this draft invoice for ${who} (${formatCurrencyExact(inv.total)})? This cannot be undone.`,
+      danger: true,
+      confirmText: 'Delete draft',
+    }))) return
+
+    const res = await fetch(`/api/invoices/${inv.id}`, { method: 'DELETE' })
+    const data = await res.json().catch(() => null)
+    if (!res.ok) { toast.error(data?.error ?? 'Could not delete this draft'); return }
+    toast.success('Draft invoice deleted')
+    startTransition(() => router.refresh())
   }
 
   const outstanding = invoices.filter(i => i.status === 'sent').reduce((s, i) => s + i.total, 0)
@@ -221,6 +243,19 @@ export function InvoicesList({ invoices, filters, total, contacts }: Props) {
               <span style={{ backgroundColor: st.bg, color: st.color, border: `1px solid ${st.border}`, letterSpacing: '0.08em', fontSize: '9px', padding: '2px 8px', flexShrink: 0 }} className="uppercase">
                 {status}
               </span>
+
+              {inv.status === 'draft' && !inv.invoice_number && !inv.sent_at && (
+                <button
+                  type="button"
+                  aria-label="Delete draft invoice"
+                  title="Delete draft"
+                  onClick={e => { e.preventDefault(); e.stopPropagation(); deleteDraft(inv) }}
+                  style={{ color: '#74808B', background: 'none', border: 'none', cursor: 'pointer', padding: 4, flexShrink: 0 }}
+                  className="opacity-0 group-hover:opacity-100 transition-opacity hover:text-[#dc2626] focus:opacity-100"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              )}
 
               <ChevronRight className="w-3.5 h-3.5 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity" style={{ color: '#74808B' }} />
             </Link>

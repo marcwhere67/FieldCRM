@@ -18,6 +18,7 @@ import path from 'path'
 import { registerPdfFonts, SERIF } from './fonts'
 import { stripDocYear } from '../format'
 import { resolveServiceAddress, type ServiceAddress } from '../address'
+import { lineItemParts } from '@/lib/line-item'
 
 registerPdfFonts()
 
@@ -30,6 +31,7 @@ const SAGE = '#76A58F'
 export const TAC_ADDRESS_LINES = ['TAC', 'GPO Box 2751', 'Melbourne VIC 3001'] as const
 
 export interface TacPdfLine {
+  item?: string | null
   description: string
   quantity?: number
   unit_price?: number
@@ -44,7 +46,10 @@ export interface TacPdfLine {
 export interface TacLineAmounts {
   code: string
   date: string
-  description: string
+  /** Short title, printed bold (SPEC §10 B). */
+  item: string
+  /** Detail line beneath the title, or null. */
+  detail: string | null
   /** Duration in hours, or quantity — whichever the item is measured in. */
   measure: string
   fee: number
@@ -78,7 +83,7 @@ export function computeTacLine(li: TacPdfLine): TacLineAmounts {
   return {
     code: li.tac_code?.trim() || '—',
     date: formatDate(li.service_date),
-    description: li.description || '',
+    ...lineItemParts(li),
     measure,
     fee,
     gst,
@@ -146,6 +151,9 @@ const styles = StyleSheet.create({
   colCode: { flex: 1.3 },
   colDate: { flex: 1.5 },
   colDesc: { flex: 4 },
+  // SPEC §10 B: item bold on its own line, detail beneath in the muted size.
+  cellItem: { fontSize: 9, color: NAVY, fontWeight: 'bold' },
+  cellDetail: { fontSize: 8, color: '#64748b', marginTop: 1.5, lineHeight: 1.3 },
   colMeasure: { flex: 1.2, textAlign: 'right' },
   colMoney: { flex: 1.4, textAlign: 'right' },
   totalsSection: { alignItems: 'flex-end', marginTop: 14 },
@@ -301,7 +309,7 @@ export function TacInvoicePDF({ invoice, org, client }: Props) {
         <View style={styles.tableHeader}>
           <Text style={[styles.tableHeaderText, styles.colCode]}>Item no.</Text>
           <Text style={[styles.tableHeaderText, styles.colDate]}>Date</Text>
-          <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
+          <Text style={[styles.tableHeaderText, styles.colDesc]}>Item</Text>
           <Text style={[styles.tableHeaderText, styles.colMeasure]}>Hrs / Qty</Text>
           <Text style={[styles.tableHeaderText, styles.colMoney]}>Fee</Text>
           <Text style={[styles.tableHeaderText, styles.colMoney]}>GST</Text>
@@ -311,7 +319,10 @@ export function TacInvoicePDF({ invoice, org, client }: Props) {
           <View key={i} style={styles.tableRow} wrap={false}>
             <Text style={[styles.cell, styles.colCode]}>{l.code}</Text>
             <Text style={[styles.cell, styles.colDate]}>{l.date}</Text>
-            <Text style={[styles.cell, styles.colDesc]}>{l.description}</Text>
+            <View style={styles.colDesc}>
+              <Text style={styles.cellItem}>{l.item}</Text>
+              {l.detail && <Text style={styles.cellDetail}>{l.detail}</Text>}
+            </View>
             <Text style={[styles.cell, styles.colMeasure]}>{l.measure}</Text>
             <Text style={[styles.cell, styles.colMoney]}>{formatCurrency(l.fee)}</Text>
             <Text style={[styles.cell, styles.colMoney]}>{formatCurrency(l.gst)}</Text>

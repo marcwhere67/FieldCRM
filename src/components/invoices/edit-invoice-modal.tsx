@@ -2,20 +2,14 @@
 
 import { useState } from 'react'
 import { toast } from 'sonner'
-import { X, Plus, Trash2 } from 'lucide-react'
+import { X } from 'lucide-react'
 import { formatCurrencyExact } from '@/lib/format'
-import { computeTotals, lineSubtotal, type MoneyLine } from '@/lib/money'
+import { computeTotals, lineSubtotal } from '@/lib/money'
 import { AddressPicker } from '@/components/properties/address-picker'
 import { useTacItems } from '@/lib/use-tac-items'
 import type { ServiceAddress, ServiceAddressSelection } from '@/lib/address'
-
-interface InvoiceLine extends MoneyLine {
-  description: string
-  // TAC-only, optional everywhere else (SPEC §9).
-  tac_code?: string
-  service_date?: string
-  duration_hours?: number
-}
+import { InvoiceLinesEditor, emptyLine, type InvoiceLine } from './invoice-lines-editor'
+import { lineItemHasText } from '@/lib/line-item'
 
 const C = { navy: '#2C3E50', muted: '#74808B', border: 'rgba(44,62,80,0.12)' }
 const inp = { width: '100%', padding: '8px 10px', fontSize: 13, border: `1px solid ${C.border}`, background: '#fff', color: C.navy }
@@ -42,7 +36,7 @@ export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, conta
   const [lineItems, setLineItems] = useState<InvoiceLine[]>(
     initialLines.length > 0
       ? initialLines.map(l => ({ ...l, subtotal: lineSubtotal(Number(l.quantity), Number(l.unit_price)) }))
-      : [{ description: '', quantity: 1, unit_price: 0, tax_rate: 0, subtotal: 0 }],
+      : [emptyLine()],
   )
   const [addressSel, setAddressSel] = useState<ServiceAddressSelection>({
     property_id: initialPropertyId ?? null,
@@ -53,37 +47,9 @@ export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, conta
 
   const { subtotal, tax, total } = computeTotals(lineItems)
 
-  function updateLine(index: number, field: keyof InvoiceLine, value: string | number) {
-    setLineItems(prev => prev.map((item, i) => {
-      if (i !== index) return item
-      const updated = { ...item, [field]: value }
-      if (field === 'quantity' || field === 'unit_price') updated.subtotal = lineSubtotal(Number(updated.quantity), Number(updated.unit_price))
-      return updated
-    }))
-  }
-
-  // Picking a code from the library fills the line's description, rate and
-  // GST treatment, so the rate can't drift from the fee schedule by a typo.
-  function applyTacItem(index: number, code: string) {
-    const match = tacItems.find(t => t.code.toLowerCase() === code.trim().toLowerCase())
-    setLineItems(prev => prev.map((item, i) => {
-      if (i !== index) return item
-      const next = { ...item, tac_code: code }
-      if (match) {
-        next.description = match.description
-        next.unit_price = match.rate
-        next.tax_rate = match.tax_treatment === 'gst' ? 10 : 0
-        next.subtotal = lineSubtotal(Number(next.quantity), Number(match.rate))
-      }
-      return next
-    }))
-  }
-
-  function addLine() { setLineItems(prev => [...prev, { description: '', quantity: 1, unit_price: 0, tax_rate: 0, subtotal: 0 }]) }
-  function removeLine(index: number) { setLineItems(prev => prev.filter((_, i) => i !== index)) }
 
   async function save() {
-    const items = lineItems.filter(i => i.description.trim() !== '')
+    const items = lineItems.filter(lineItemHasText)
     if (items.length === 0) { toast.error('Add at least one line item'); return }
 
     const serviceAddress = addressSel.service_address && addressSel.service_address.line1.trim() ? addressSel.service_address : null
@@ -147,57 +113,7 @@ export function EditInvoiceModal({ invoiceId, invoiceNumber, initialLines, conta
               <AddressPicker contactId={contactId} value={addressSel} onChange={setAddressSel} />
             </div>
           )}
-          <div className="space-y-2">
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <label style={labelSt}>Line items</label>
-              <button onClick={addLine} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 11, color: C.navy, background: 'none', border: 'none', cursor: 'pointer' }}>
-                <Plus style={{ width: 12, height: 12 }} />Add line
-              </button>
-            </div>
-            <div className="hidden sm:grid" style={{ gridTemplateColumns: '5fr 1fr 1fr 1fr 24px', gap: 8, padding: '4px 8px' }}>
-              {['Item', 'Qty', 'Price', 'Total', ''].map((h, i) => (
-                <div key={i} style={{ color: C.muted, fontSize: 9, letterSpacing: '0.15em', textTransform: 'uppercase', textAlign: i > 0 && i < 4 ? 'right' : 'left' }}>{h}</div>
-              ))}
-            </div>
-            {lineItems.map((item, i) => (
-              <div key={i} className="grid grid-cols-1 sm:grid-cols-[5fr_1fr_1fr_1fr_24px]" style={{ gap: 8, alignItems: 'center', padding: '8px 4px', backgroundColor: i % 2 === 0 ? '#fff' : '#FAFAF8' }}>
-                <input value={item.description} onChange={e => updateLine(i, 'description', e.target.value)} placeholder="Item description" style={{ ...inp, padding: '5px 8px', fontSize: 12 }} />
-                <div className="grid grid-cols-3 gap-2 sm:contents">
-                  <div>
-                    <span className="sm:hidden" style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Qty</span>
-                    <input type="number" value={item.quantity} onChange={e => updateLine(i, 'quantity', parseFloat(e.target.value) || 0)} min="0" style={{ ...inp, padding: '5px 8px', fontSize: 12, textAlign: 'right' }} />
-                  </div>
-                  <div>
-                    <span className="sm:hidden" style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Price</span>
-                    <input type="number" value={item.unit_price} onChange={e => updateLine(i, 'unit_price', parseFloat(e.target.value) || 0)} min="0" style={{ ...inp, padding: '5px 8px', fontSize: 12, textAlign: 'right' }} />
-                  </div>
-                  <div style={{ textAlign: 'right' }}>
-                    <span className="sm:hidden block" style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Total</span>
-                    <span style={{ color: C.navy, fontSize: 12, fontWeight: 500 }}>{formatCurrencyExact(item.subtotal ?? 0)}</span>
-                  </div>
-                </div>
-                <button onClick={() => removeLine(i)} style={{ color: C.muted, background: 'none', border: 'none', cursor: 'pointer', justifySelf: 'end' }} className="sm:justify-self-auto">
-                  <Trash2 style={{ width: 13, height: 13 }} />
-                </button>
-                {isTac && (
-                  <div className="grid grid-cols-3 gap-2" style={{ gridColumn: '1 / -1', paddingTop: 2 }}>
-                    <div>
-                      <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Item no.</span>
-                      <input list="tac-item-codes" value={item.tac_code ?? ''} onChange={e => applyTacItem(i, e.target.value)} placeholder="HH01" style={{ ...inp, padding: '5px 8px', fontSize: 12 }} />
-                    </div>
-                    <div>
-                      <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Date of service</span>
-                      <input type="date" value={item.service_date ?? ''} onChange={e => updateLine(i, 'service_date', e.target.value)} style={{ ...inp, padding: '5px 8px', fontSize: 12 }} />
-                    </div>
-                    <div>
-                      <span style={{ color: C.muted, fontSize: 9, letterSpacing: '0.1em', textTransform: 'uppercase' }}>Hours</span>
-                      <input type="number" value={item.duration_hours ?? ''} onChange={e => updateLine(i, 'duration_hours', parseFloat(e.target.value) || 0)} min="0" step="0.25" style={{ ...inp, padding: '5px 8px', fontSize: 12, textAlign: 'right' }} />
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <InvoiceLinesEditor lines={lineItems} onChange={setLineItems} isTac={isTac} tacItems={tacItems} />
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <div style={{ width: 200 }} className="space-y-1">

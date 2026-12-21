@@ -69,6 +69,7 @@ export default async function ContactPage({ params }: { params: Promise<{ id: st
         conversations={conversations ?? []}
         documents={documents ?? []}
         properties={properties ?? []}
+        canEditBilling={profile!.role === 'admin' || profile!.role === 'manager'}
       />
     </div>
   )

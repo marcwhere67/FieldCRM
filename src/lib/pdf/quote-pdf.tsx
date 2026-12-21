@@ -4,6 +4,7 @@ import { registerPdfFonts, SERIF } from './fonts'
 import { getScope, QUOTE_TERMS, ADD_ONS } from '../scope-of-work'
 import { stripDocYear } from '../format'
 import { resolveServiceAddress, type ServiceAddress } from '../address'
+import { lineItemParts } from '@/lib/line-item'
 
 registerPdfFonts()
 
@@ -344,6 +345,7 @@ function formatDate(s: string | null | undefined) {
 }
 
 interface LineItem {
+  item?: string | null
   description: string
   quantity: number
   unit_price: number
@@ -439,15 +441,18 @@ export function QuotePDF({ quote, org, contact }: Props) {
             <Text style={[styles.tableHeaderText, styles.colDesc]}>Description</Text>
             <Text style={[styles.tableHeaderText, styles.colTotal]}>Price</Text>
           </View>
-          {quote.line_items.map((item, i) => {
-            const [title, ...scopeLines] = item.description.split('\n')
+          {quote.line_items.map((line, i) => {
+            // The quote PDF has always printed a bold title with the scope
+            // beneath; since SPEC §10 B the invoice does too, from this same
+            // helper, so the two documents cannot drift apart.
+            const { item, detail } = lineItemParts(line)
             return (
               <View key={i} style={styles.itemRow}>
                 <View style={styles.itemDescWrap}>
-                  <Text style={styles.itemTitle}>{title}</Text>
-                  {scopeLines.length > 0 && <Text style={styles.itemScope}>{scopeLines.join('\n')}</Text>}
+                  <Text style={styles.itemTitle}>{item}</Text>
+                  {detail && <Text style={styles.itemScope}>{detail}</Text>}
                 </View>
-                <Text style={styles.itemPrice}>{formatCurrency(item.subtotal)}</Text>
+                <Text style={styles.itemPrice}>{formatCurrency(line.subtotal)}</Text>
               </View>
             )
           })}

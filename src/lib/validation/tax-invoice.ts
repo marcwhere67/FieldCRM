@@ -16,6 +16,7 @@
 // "invoices", not "tax invoices" — the tax-invoice rules below don't fire for
 // them, which is correct: a non-registered supplier must NOT issue a tax invoice.
 import { isValidAbn } from './abn'
+import { lineItemHasText, type LineItemText } from '@/lib/line-item'
 
 // Below this (inc GST) a supplier isn't obliged to issue a tax invoice at all.
 export const TAX_INVOICE_THRESHOLD_DOLLARS = 82.5
@@ -55,13 +56,10 @@ function toCents(dollars: number): number {
 
 function hasDescribedLineItem(lineItems: unknown): boolean {
   if (!Array.isArray(lineItems)) return false
-  return lineItems.some(
-    (li) =>
-      li != null &&
-      typeof li === 'object' &&
-      typeof (li as { description?: unknown }).description === 'string' &&
-      (li as { description: string }).description.trim().length > 0,
-  )
+  // §3 wants "a description of the items sold". Since §10 B the text may sit in
+  // `item`, in `description`, or (pre-migration) only in `description`, so the
+  // shared reader decides rather than this check guessing at one field.
+  return lineItems.some(li => li != null && typeof li === 'object' && lineItemHasText(li as LineItemText))
 }
 
 export function validateTaxInvoice(input: TaxInvoiceInput): TaxInvoiceResult {
