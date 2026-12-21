@@ -6,6 +6,7 @@ import { zServiceAddress } from '@/lib/validation/address'
 import { tacInvoiceFieldsSchema } from '@/lib/validation/tac'
 import { resolveDocumentAddress } from '@/lib/properties'
 import { captureError } from '@/lib/monitor'
+import { rememberBillingDefaults } from '@/lib/billing-defaults'
 
 const SOURCE = 'api/invoices/[id]'
 
@@ -14,6 +15,8 @@ const bodySchema = z.object({
   property_id: zUuid.nullish(),
   service_address: zServiceAddress.nullish(),
   save_new: z.boolean().optional().default(false),
+  // Remember these lines as the client's defaults (SPEC §10 A).
+  remember_defaults: z.boolean().optional().default(true),
 }).extend(tacInvoiceFieldsSchema.partial().shape)
 
 // Amend an existing invoice's line items (scope changes / add-ons). Only
@@ -82,6 +85,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       context: { invoiceId: id },
     })
     return jsonError(friendlyDbError(error), 500)
+  }
+
+  if (body.data.remember_defaults && invoice.contact_id) {
+    await rememberBillingDefaults(
+      supabase, profile.org_id, invoice.contact_id, line_items,
+      body.data.is_tac ?? false,
+    )
   }
 
   return NextResponse.json({ id, status: invoice.status })

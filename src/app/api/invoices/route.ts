@@ -7,6 +7,7 @@ import { tacInvoiceFieldsSchema } from '@/lib/validation/tac'
 import { resolveDocumentAddress } from '@/lib/properties'
 import { melbourneDateOnly } from '@/lib/format'
 import { captureError } from '@/lib/monitor'
+import { rememberBillingDefaults } from '@/lib/billing-defaults'
 
 const SOURCE = 'api/invoices'
 
@@ -16,6 +17,10 @@ const bodySchema = z.object({
   property_id: zUuid.nullish(),
   service_address: zServiceAddress.nullish(),
   save_new: z.boolean().optional().default(false),
+  // Remember these lines as the client's defaults (SPEC §10 A). On by default,
+  // the same bargain as remember_rate on a logged clean: the common case is a
+  // repeat job, and a one-off is a tickbox away.
+  remember_defaults: z.boolean().optional().default(true),
 }).extend(tacInvoiceFieldsSchema.partial().shape)
 
 // Standalone invoice — no quote/job behind it. Used for clients billed
@@ -77,6 +82,10 @@ export async function POST(req: Request) {
       context: { contactId: contact_id },
     })
     return jsonError(invErr ? friendlyDbError(invErr) : 'Failed to create invoice', 400)
+  }
+
+  if (body.data.remember_defaults) {
+    await rememberBillingDefaults(supabase, profile.org_id, contact_id, line_items, body.data.is_tac ?? false)
   }
 
   return NextResponse.json({ id: invoice.id })

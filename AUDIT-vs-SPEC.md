@@ -240,7 +240,7 @@ validator, RLS coverage). No UI, no PDF template, no reminder exclusion in code 
 
 | § | Change | State |
 |---|--------|-------|
-| 10 A | Per-contact billing defaults (`contact_billing_defaults`), read by the new-invoice modal, job → invoice and complete-and-invoice | 🟢 built |
+| 10 A | Per-contact billing defaults (`contact_billing_defaults`), read by the new-invoice modal, job → invoice and complete-and-invoice; invoices write them back | 🟢 built |
 | 10 B | `line_items.item` + detail, rendered by `lineItemParts` on the invoice PDF, TAC PDF, detail page, portal and quote PDF | 🟢 built |
 | 10 C | Hours field follows a per-line By the hour / Per job toggle | 🟢 built (rule revised 2026-12-21) |
 | 10 D | Draft invoices deletable from the list and the detail page | 🟢 built |
@@ -261,8 +261,13 @@ Owed on top of this:
 - 🟢 Fixed during the app check: lines loaded from saved defaults carried no `subtotal`, so
   the editor showed $0.00 and the invoice total summed to zero until a field was touched.
   Subtotals are now derived (`withSubtotals`), never trusted from storage.
-- 🔴 **Not deployed.** Production still runs the old code against the new schema, which is
-  safe (every renderer falls back to `description`) but means none of this is live for Marc.
+- 🟢 **Deployed 2026-12-21** (commit `711b015`). The first build failed on an unrelated
+  Turbopack/`next/font/google` cache fault; a redeploy without the build cache succeeded.
+  Confirmed live: `/api/contacts/<id>/billing-defaults` answers 401 rather than 404.
+- 🔴 **`crm.saltaircleaning.com.au` does not resolve** (NXDOMAIN) and shows Invalid
+  Configuration in Vercel — the CNAME was never added at Hostinger. The app is reachable
+  only at `fieldcrm-sigma.vercel.app` until it is. Unrelated to this work, found while
+  verifying the deploy.
 - 🟡 Deleting a draft writes no audit entry — see P3-14, which owes the `audit_log` table.
 - 🟡 The quote calculator still joins title and scope with a line break into `description`
   rather than writing the two fields; it renders identically, but new quote data stays in

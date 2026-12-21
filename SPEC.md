@@ -205,6 +205,19 @@ reappear priced as the standing arrangement.
   the client. The bill-to switch remains visible and flippable on the draft, so a TAC
   client's private-pay job can still be billed to them directly.
 - Saving defaults never touches an existing invoice. Defaults are read at creation only.
+- **Invoices teach the defaults back** (added 2026-12-21). Creating or amending an invoice
+  rewrites that client's `lines` from the invoice, so the next one starts from what was
+  actually billed rather than from whatever was seeded once — the same bargain as
+  `remember_rate` on a logged clean. A **Remember these lines for this client** tickbox,
+  on by default, is cleared for a one-off. What is remembered is the shape of the work
+  (wording, rate, hours, TAC item number); the service date is dropped as true of one
+  invoice only, blank lines are dropped, and no subtotal is stored since it is derived
+  wherever it is read.
+- `is_tac_default` is **never** written back. Who pays is a standing fact about the client,
+  set on their record: one privately-paid job must not silently redirect every future
+  invoice away from the insurer, nor one TAC job redirect them to it. The single exception
+  is a client with no row yet, where there is no standing answer to preserve and the
+  invoice's own bill-to seeds it.
 
 **B. Line items become item + detail.** `line_items[]` gains `item text` (short, the thing
 sold) alongside the existing `description`, which is demoted to the optional detail line.

@@ -35,6 +35,7 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
   // fetch needs to read it without re-running when it changes.
   const touched = useRef(false)
   const [saving, setSaving] = useState(false)
+  const [rememberDefaults, setRememberDefaults] = useState(true)
   const [isTac, setIsTac] = useState(false)
   const tacItems = useTacItems(isTac)
   const [purchaseOrder, setPurchaseOrder] = useState('')
@@ -87,6 +88,7 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
         contact_id: contactId, line_items: items,
         property_id: addressSel.property_id, service_address: serviceAddress,
         save_new: serviceAddress ? addressSel.save_new : false,
+        remember_defaults: rememberDefaults,
         is_tac: isTac,
         tac_purchase_order: isTac ? purchaseOrder.trim() || null : null,
       }),
@@ -157,6 +159,22 @@ export function NewInvoiceModal({ contacts, onClose, defaultContactId }: Props) 
           )}
 
           <InvoiceLinesEditor lines={lineItems} onChange={next => { touched.current = true; setLineItems(next) }} isTac={isTac} tacItems={tacItems} />
+
+          {/* Remember these lines for next time (SPEC §10 A) — the same
+              bargain as "remember this rate" on a logged clean. Clear it on a
+              one-off so an unusual invoice doesn't become the standing one. */}
+          <label style={{ display: 'flex', alignItems: 'flex-start', gap: 8, cursor: 'pointer' }}>
+            <input
+              type="checkbox"
+              checked={rememberDefaults}
+              onChange={e => setRememberDefaults(e.target.checked)}
+              style={{ accentColor: C.navy, width: 14, height: 14, marginTop: 2 }}
+            />
+            <span style={{ color: C.muted, fontSize: 11, lineHeight: 1.5 }}>
+              Remember these lines for this client, so their next invoice starts here.
+              Untick for a one-off.
+            </span>
+          </label>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
             <div style={{ width: 200 }} className="space-y-1">
